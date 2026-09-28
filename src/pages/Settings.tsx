@@ -23,6 +23,7 @@ import { Panel, Section } from '@/components/ui/Panel'
 import { cn } from '@/lib/cn'
 import { defaultSettings, providerPresets } from '@/mocks/workspace'
 import { fetchSettings, saveSettings } from '@/lib/store'
+import { testModelConnection } from '@/lib/ai'
 import { useAsync } from '@/lib/useAsync'
 
 /**
@@ -82,18 +83,26 @@ export default function Settings() {
     }
   }
 
-  /** 假测试：只做一次前端定时器，绝不发起网络请求。 */
-  const testConnection = () => {
+  /**
+   * 测试连接：真的去调一次模型。
+   *
+   * 会先把你现在的改动**存下来**再测 —— 因为真正发请求的是 Supabase 的
+   * Edge Function，它从数据库读你的配置，不保存的话测的是上一次的值。
+   */
+  const testConnection = async () => {
+    if (testing) return
     setTesting(true)
     setNotice(null)
-    window.setTimeout(() => {
+    try {
+      await saveSettings(settings)
+      setDraft(null)
+      const reply = await testModelConnection()
+      setNotice(`连接成功，模型回了一句：${reply || '（空）'}`)
+    } catch (err) {
+      setNotice(`连接失败：${err instanceof Error ? err.message : '请稍后再试'}`)
+    } finally {
       setTesting(false)
-      setNotice(
-        settings.apiKey.trim() === ''
-          ? '还没有填写 API Key —— 目前也不会上传它。'
-          : '占位结果：目前不会真的发起请求，这里永远返回成功。',
-      )
-    }, 800)
+    }
   }
 
   const fakeAction = (label: string) => setNotice(`${label}：还没有实现。`)
@@ -181,7 +190,7 @@ export default function Settings() {
             </div>
           </Field>
 
-          <Field label="API Key" hint="明文存在你的账号下，目前不会被使用">
+          <Field label="API Key" hint="只存在你的账号下，AI 解读会用它去调模型">
             <div className="relative">
               <KeyRound
                 className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-mist-600"
@@ -248,10 +257,12 @@ export default function Settings() {
           {notice && (
             <p
               className={cn(
-                'rounded-xl border px-3.5 py-2.5 text-xs',
-                notice.includes('占位')
+                'rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed',
+                notice.startsWith('连接成功')
                   ? 'border-brand-500/25 bg-brand-500/[0.07] text-brand-300'
-                  : 'border-line bg-white/[0.03] text-mist-400',
+                  : notice.startsWith('连接失败')
+                    ? 'border-red-400/25 bg-red-500/10 text-red-300'
+                    : 'border-line bg-white/[0.03] text-mist-400',
               )}
             >
               {notice}

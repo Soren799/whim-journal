@@ -80,6 +80,20 @@ select code, username, used_at from public.invites order by created_at;
 **不用你配，也不要去复制它们**。`service_role` 一旦出现在前端代码或 Vercel 的环境变量里，
 整个数据库就等于公开了。
 
+### 第 3 步 · 续：再部署一个 `ai-review`（日记的 AI 解读）
+
+同样的位置，`Create a new function`，这次：
+
+1. 名字必须是 **`ai-review`**
+2. 打开 **`supabase/functions/ai-review/index.ts`**，整段复制覆盖模板代码
+3. **`Verify JWT` 这次要保持开着** ← ⚠️ 和第 3 步**相反**
+   - `redeem-invite` 关掉它，是因为调用者还没登录（注册前没有人身份）
+   - `ai-review` 必须开着，因为它要知道「你是谁」才能读你自己的设置
+4. 点 `Deploy`
+
+这个函数**不需要配任何密钥** —— 它用的是每个用户在「设置」页自己填的 API Key
+（用调用者的登录身份去读 `user_settings`，RLS 保证只能读到自己的那一行）。
+
 ---
 
 ## 第 4 步：关掉邮箱验证和自助注册

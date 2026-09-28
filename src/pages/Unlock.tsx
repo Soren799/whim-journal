@@ -7,6 +7,7 @@ import BrandMark from '@/components/BrandMark'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { signIn } from '@/lib/auth'
+import { extractFunctionError } from '@/lib/functions'
 import { supabase, supabaseConfigError } from '@/lib/supabase'
 
 const MIN_PASSWORD = 8
@@ -258,21 +259,4 @@ export default function Unlock() {
       </main>
     </div>
   )
-}
-
-/**
- * supabase-js 把 Edge Function 的非 2xx 响应包成 FunctionsHttpError，
- * 正文要自己读出来。函数返回的是 `{ error: '中文提示' }`。
- */
-async function extractFunctionError(error: unknown): Promise<string | null> {
-  if (error && typeof error === 'object' && 'context' in error) {
-    try {
-      const ctx = (error as { context: Response }).context
-      const body = (await ctx.json()) as { error?: string }
-      return typeof body.error === 'string' ? body.error : null
-    } catch {
-      return null
-    }
-  }
-  return null
 }

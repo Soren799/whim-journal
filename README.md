@@ -62,6 +62,8 @@ src/
 │  ├─ supabase.ts           客户端 + 合成邮箱；配置缺失时导出 supabaseConfigError
 │  ├─ auth.ts               登录态（useAuth）/ signIn / signOut
 │  ├─ store.ts              notes、user_settings 两张表的读写
+│  ├─ ai.ts                 调 Edge Function 做 AI 解读 / 测试连接
+│  ├─ functions.ts          Edge Function 错误正文的读取
 │  └─ useAsync.ts           查一次、可重查的小 hook
 ├─ mocks/
 │  └─ workspace.ts          Provider 预设与默认设置（notes.ts 已无人引用）
@@ -81,7 +83,8 @@ public/
 
 supabase/                   后端（见 supabase/README.md 的操作手册）
 ├─ migrations/0001_init.sql 建表 + RLS + 20 个邀请码
-└─ functions/redeem-invite/ 注册用的 Edge Function（兑换邀请码 + 建账号）
+├─ functions/redeem-invite/ 注册用的 Edge Function（兑换邀请码 + 建账号）
+└─ functions/ai-review/     日记解读用的 Edge Function（用你自己的 Key 调模型）
 
 edgeone.json                EdgeOne Pages 构建配置 + SPA fallback（见 DEPLOY.md）
 DEPLOY.md                   部署上线手册（EdgeOne + Supabase）
@@ -108,7 +111,7 @@ DEPLOY.md                   部署上线手册（EdgeOne + Supabase）
 - **笔记**：一段纯文本，没有格式要求，不打标签也能写。
 - **日记**：一天一篇，正文由多条「带时间戳 + 可选心情」的记录组成。点进去就已经带好当前时刻，每按一次「记下这一笔」都会把那一刻的时间写进记录里，不需要手动填时间；一天里可以反复记，每条各自带心情，且**每条都能点开单独改、单独删**。
 
-**关于 AI**：目前**没有任何 AI 功能**（AI 解读面板已按需求移除）。设置页里的 Provider / Base URL / API Key 只是占位输入，不会发出任何请求。
+**关于 AI**：日记页有一个「AI 解读」区块 —— 把这一天的记录交给模型，返回一段情绪回顾。调用走 Supabase 的 Edge Function `ai-review`，用的是**每个用户在设置页自己填的 API Key**（各用各的，不共用一份）。设置页里的「测试连接」也是真的会去调一次模型，配错了当场就能看出来。
 
 ## 视觉与动效来源
 
@@ -225,9 +228,9 @@ DEPLOY.md                   部署上线手册（EdgeOne + Supabase）
 
 - 没有支付、没有第三方登录、没有多端实时同步（别的设备写的要刷新才看得到）；
 - 没有离线能力 —— 断网时保存会失败并明确报错，**不会**假装成功，也不会退回假数据；
-- 没有任何 AI 调用 —— AI 解读功能已移除，设置页里的密钥配置仍是界面占位
-  （注意 `user_settings.api_key` 目前是明文存储，真要启用 AI 之前必须先改成
-  只存服务端的方案，见迁移文件里的注释）；
+- AI 只用在「日记解读」这一处，而且用的是**每个用户自己的 Key**；
+  `user_settings.api_key` 是明文存在数据库里的（靠 RLS 保护，只有本人读得到），
+  但**模型调用发生在 Edge Function 里**，Key 不会随请求发到浏览器之外的地方；
 - 设置页的「导出 / 导入 / 清除本地数据」三个按钮还是占位。
 
 ### 写数据时的一条约定

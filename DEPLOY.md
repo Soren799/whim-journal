@@ -63,6 +63,11 @@ git push -u origin main
    - Name：`EDGEONE_API_TOKEN`
    - Secret：粘贴上面那串
 
+> ⚠️ **粘贴时要干净**：从网页复制 token 很容易带上**尾随空格或换行**，
+> 或者只复制到一半。这种错误的表现是部署日志里报
+> `Invalid EDGEONE_PAGES_API_TOKEN` —— 名字和位置都对，**只是值不对**。
+> 稳妥做法：先粘到记事本里看一眼（应该是一整行、首尾无空白），再复制过去。
+
 之后每次 `git push` 就自动部署；也可以在 Actions 页面手动点一次触发。
 
 ### 方式二：本机一条命令（应急 / 首次上线）

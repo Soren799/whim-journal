@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Clock, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Clock, FileText, Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import type { DiaryEntry, Mood } from '@/types'
 import GlassSurface from '@/components/reactbits/GlassSurface'
@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { TextArea } from '@/components/ui/Input'
 import { MoodPicker, MoodTag } from '@/components/ui/MoodPicker'
+import { reviewDiaryDay } from '@/lib/ai'
 import { formatClock, formatDiaryDate, todayKey } from '@/lib/format'
 import { fetchDiary, saveDiary } from '@/lib/store'
 import { useAsync } from '@/lib/useAsync'
@@ -47,6 +48,14 @@ export default function DiaryEditor() {
 
   /** 等待二次确认删除的那一条 */
   const [pendingDelete, setPendingDelete] = useState<DiaryEntry | null>(null)
+
+  /**
+   * AI 解读。刻意**不缓存** —— 每点一次都重新生成，
+   * 这样改完记录再解读拿到的是最新的一天。调用量很低，没必要为它加一张表。
+   */
+  const [review, setReview] = useState<string | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [reviewError, setReviewError] = useState<string | null>(null)
 
   /** 只用来让「现在 HH:mm」跟着走，不触发任何刷新。 */
   const [now, setNow] = useState(() => new Date().toISOString())
@@ -114,6 +123,26 @@ export default function DiaryEditor() {
     const next = entries.filter(item => item.id !== entryId)
     await persist(next)
     setPendingDelete(null)
+  }
+
+  /** 让 Edge Function 去调模型，把这一天读一遍 */
+  const runReview = async () => {
+    if (reviewing) return
+    if (entries.length === 0) {
+      setReviewError('这一天还没有记录，先写一条再来')
+      return
+    }
+
+    setReviewing(true)
+    setReviewError(null)
+    try {
+      const result = await reviewDiaryDay(day, entries)
+      setReview(result.text)
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : '解读失败，请稍后再试')
+    } finally {
+      setReviewing(false)
+    }
   }
 
   if (loading) return <Loading label="正在打开这一天…" />
@@ -285,6 +314,45 @@ export default function DiaryEditor() {
             ))}
           </ol>
         </div>
+      )}
+
+      {/* AI 解读：把一整天的记录交给模型，给一段回顾 */}
+      {entries.length > 0 && (
+        <section className="card space-y-4 rounded-3xl p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="flex items-center gap-2 text-sm font-medium text-mist-200">
+              <Sparkles className="size-4 text-brand-400" strokeWidth={1.5} />
+              AI 解读
+            </span>
+            <Button size="sm" variant="ghost" onClick={runReview} disabled={reviewing}>
+              {reviewing ? (
+                <Loader2 className="size-4 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <Sparkles className="size-4" strokeWidth={1.5} />
+              )}
+              {reviewing ? '解读中…' : review ? '重新解读' : '解读这一天'}
+            </Button>
+          </div>
+
+          {reviewError && (
+            <p className="rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-red-300">
+              {reviewError}
+            </p>
+          )}
+
+          {review ? (
+            <p className="border-l border-brand-500/30 pl-4 text-sm leading-[1.9] whitespace-pre-wrap text-mist-200">
+              {review}
+            </p>
+          ) : (
+            !reviewError && (
+              <p className="text-xs leading-relaxed text-mist-600">
+                让模型把这一天的记录读一遍，给一段回顾。
+                用的是「设置」页里你自己填的那个模型 —— 没配过的话先去配一下。
+              </p>
+            )
+          )}
+        </section>
       )}
 
       <ConfirmDialog
