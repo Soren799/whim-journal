@@ -40,6 +40,15 @@ const SYSTEM_PROMPT = `你是一个安静、克制的朋友，帮人回顾刚过
 - 如果这一天记得很少，就写得短一些，不要硬凑。
 - 200 字以内，1～2 段，不要用 markdown 标题或列表。`
 
+const ANSWER_PROMPT = `你是一个安静、克制的朋友，正在和人一起看他某一天的日记。
+
+要求：
+- 用第二人称「你」，就直接回答他问的问题。
+- 回答要**扣着他这一天的记录**，可以引用其中的细节。
+- 不做评判，不说教，不擅自延伸成人生建议。
+- 记录里没有的东西不要编。
+- 150 字以内，不要用 markdown 标题或列表。`
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -121,7 +130,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   // ------------------------------------------------------------------ 读入参
-  let payload: { date?: unknown; entries?: unknown; test?: unknown }
+  let payload: { date?: unknown; entries?: unknown; test?: unknown; question?: unknown }
   try {
     payload = await req.json()
   } catch {
@@ -132,6 +141,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const entries: Entry[] = Array.isArray(payload.entries) ? (payload.entries as Entry[]) : []
   /** 测试模式：设置页那个「测试连接」按钮用的，只发一句最短的话验通不通 */
   const isTest = payload.test === true
+  /** 提问：围绕这一天的记录问一个问题（留空就是「给一段回顾」） */
+  const question =
+    typeof payload.question === 'string' ? payload.question.trim().slice(0, 500) : ''
+  const isAsk = question.length > 0
 
   if (!isTest && entries.length === 0) {
     return json({ error: '这一天还没有记录，没什么可回顾的' }, 400)
@@ -155,7 +168,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     `这一天的记录（共 ${entries.length} 条，按时序）：`,
     lines,
     '',
-    '请给出一段回顾。',
+    isAsk ? `我的问题：${question}` : '请给出一段回顾。',
   ]
     .filter(line => line !== '')
     .join('\n')
@@ -163,7 +176,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const messages = isTest
     ? [{ role: 'user', content: '这是一次连通性测试。请只回复两个字：可用' }]
     : [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: isAsk ? ANSWER_PROMPT : SYSTEM_PROMPT },
         { role: 'user', content: userPrompt },
       ]
 

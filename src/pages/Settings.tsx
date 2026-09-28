@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   Check,
   Cpu,
-  Download,
   Eye,
   EyeOff,
   Globe,
@@ -13,16 +12,16 @@ import {
   ShieldCheck,
   Thermometer,
   Trash2,
-  Upload,
 } from 'lucide-react'
 import type { Settings as SettingsModel } from '@/types'
 import { LoadError, Loading } from '@/components/AsyncStates'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Field, Input, Select } from '@/components/ui/Input'
 import { Panel, Section } from '@/components/ui/Panel'
 import { cn } from '@/lib/cn'
 import { defaultSettings, providerPresets } from '@/mocks/workspace'
-import { fetchSettings, saveSettings } from '@/lib/store'
+import { clearAllContent, fetchSettings, saveSettings } from '@/lib/store'
 import { testModelConnection } from '@/lib/ai'
 import { useAsync } from '@/lib/useAsync'
 
@@ -105,7 +104,34 @@ export default function Settings() {
     }
   }
 
-  const fakeAction = (label: string) => setNotice(`${label}：还没有实现。`)
+  /** 清除数据的二次确认 */
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [clearing, setClearing] = useState(false)
+
+  const doClear = async () => {
+    setClearing(true)
+    try {
+      const removed = await clearAllContent()
+      setConfirmClear(false)
+      setNotice(
+        removed > 0
+          ? `已清空：删掉了 ${removed} 条记录（笔记和日记都在里面）`
+          : '本来就没有内容可清',
+      )
+    } catch (err) {
+      setConfirmClear(false)
+      setNotice(`清除失败：${err instanceof Error ? err.message : '请稍后再试'}`)
+    } finally {
+      setClearing(false)
+    }
+  }
+
+  /** 提示条的配色：成功偏紫、失败偏红、其余中性 */
+  const noticeTone = notice?.startsWith('连接失败') || notice?.startsWith('清除失败')
+    ? 'error'
+    : notice?.startsWith('连接成功') || notice?.startsWith('已清空')
+      ? 'ok'
+      : 'info'
 
   if (loading) return <Loading label="正在读取设置…" />
   if (error) return <LoadError message={error} onRetry={reload} />
@@ -175,7 +201,7 @@ export default function Settings() {
             </Field>
           </div>
 
-          <Field label="Base URL" hint="请求将直接从你的浏览器发出">
+          <Field label="Base URL" hint="AI 解读时由服务端用这个地址调模型">
             <div className="relative">
               <Globe
                 className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-mist-600"
@@ -258,9 +284,9 @@ export default function Settings() {
             <p
               className={cn(
                 'rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed',
-                notice.startsWith('连接成功')
+                noticeTone === 'ok'
                   ? 'border-brand-500/25 bg-brand-500/[0.07] text-brand-300'
-                  : notice.startsWith('连接失败')
+                  : noticeTone === 'error'
                     ? 'border-red-400/25 bg-red-500/10 text-red-300'
                     : 'border-line bg-white/[0.03] text-mist-400',
               )}
@@ -273,51 +299,26 @@ export default function Settings() {
 
       <Section title="数据">
         <Panel className="space-y-4 p-5 sm:p-7">
-          <div className="flex flex-wrap gap-3">
-            <Button variant="ghost" size="sm" onClick={() => fakeAction('导出')}>
-              <Download className="size-4" strokeWidth={1.5} />
-              导出全部笔记
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => fakeAction('导入')}>
-              <Upload className="size-4" strokeWidth={1.5} />
-              从 Markdown 导入
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => fakeAction('清除本地数据')}>
-              <Trash2 className="size-4" strokeWidth={1.5} />
-              清除本地数据
-            </Button>
-          </div>
-
           <div className="flex gap-3 rounded-2xl border border-line bg-white/[0.02] p-4">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-400" strokeWidth={1.5} />
             <p className="text-xs leading-relaxed text-mist-500">
               笔记、日记与这份设置都存在 Supabase 的 Postgres 里，靠数据库上的 RLS
               保证只有你自己读得到（浏览器里那个 anon key 是公开的，它不是权限）。
-              本机只留登录态。上面三个按钮还没实现。
+              本机只留登录态。
             </p>
           </div>
 
-          <div className="flex items-center justify-between rounded-2xl border border-line px-4 py-3.5">
-            <span className="text-sm text-mist-300">请求直接发往服务商</span>
-            <button
-              type="button"
-              onClick={() => patch({ directRequest: !settings.directRequest })}
-              aria-pressed={settings.directRequest}
-              className={cn(
-                'relative h-6 w-11 shrink-0 rounded-full border transition-colors',
-                settings.directRequest
-                  ? 'border-brand-500/40 bg-brand-500/35'
-                  : 'border-line bg-hull-lift',
-              )}
-            >
-              <span
-                className={cn(
-                  'absolute top-0.5 size-4.5 rounded-full bg-white transition-all',
-                  settings.directRequest ? 'left-5.5' : 'left-0.5',
-                )}
-              />
-            </button>
-          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setNotice(null)
+              setConfirmClear(true)
+            }}
+          >
+            <Trash2 className="size-4" strokeWidth={1.5} />
+            清除全部数据
+          </Button>
 
           <Button
             variant="text"
@@ -332,6 +333,16 @@ export default function Settings() {
           </Button>
         </Panel>
       </Section>
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="清除全部数据？"
+        description="你的所有笔记和日记都会被删除，无法撤销。"
+        confirmLabel="全部删除"
+        busy={clearing}
+        onConfirm={doClear}
+        onCancel={() => setConfirmClear(false)}
+      />
     </div>
   )
 }

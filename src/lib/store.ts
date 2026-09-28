@@ -145,6 +145,17 @@ export async function deleteNote(id: string): Promise<void> {
   if (error) throw new Error(error.message)
 }
 
+/**
+ * 清空当前用户的**全部**笔记与日记（笔记和日记都在 notes 表里）。
+ * RLS 的 delete 策略保证只能删到自己的行。返回删掉了几条。
+ */
+export async function clearAllContent(): Promise<number> {
+  assertConfigured()
+  const { data, error } = await supabase.from('notes').delete().select('id')
+  if (error) throw new Error(error.message)
+  return (data ?? []).length
+}
+
 // ------------------------------------------------------------------ 设置
 
 /** settings 表的一行（对应 0001_init.sql 的列） */

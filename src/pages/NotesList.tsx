@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
-import { FileText, NotebookPen, Plus, Search, Trash2, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import GlassSurface from '@/components/reactbits/GlassSurface'
+import { Plus, Search, Trash2, X } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { LoadError, Loading } from '@/components/AsyncStates'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -22,7 +21,13 @@ type Tab = 'note' | 'diary'
 type PendingDelete = { kind: Tab; id: string; label: string }
 
 export default function NotesList() {
-  const [tab, setTab] = useState<Tab>('diary')
+  /**
+   * 当前是「日记」还是「笔记」，由 URL 上的 `?tab=` 决定 ——
+   * 因为切换控件挪到了顶栏（AppShell），两个组件要共享同一份状态。
+   */
+  const [searchParams] = useSearchParams()
+  const tab: Tab = searchParams.get('tab') === 'note' ? 'note' : 'diary'
+
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
 
@@ -62,11 +67,6 @@ export default function NotesList() {
       .sort((a, b) => b.date.localeCompare(a.date))
   }, [allDiaries, query])
 
-  const tabs = [
-    { id: 'diary' as const, label: '日记', icon: NotebookPen, count: allDiaries.length },
-    { id: 'note' as const, label: '笔记', icon: FileText, count: allNotes.length },
-  ]
-
   const confirmDelete = async () => {
     if (!pending) return
     setDeleting(true)
@@ -85,79 +85,29 @@ export default function NotesList() {
 
   return (
     <div className="space-y-5">
-      {/* 顶部：左边两个模式按钮（玻璃表面 + 滑动指示器），右边搜索与新建 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="h-[52px] w-full sm:w-[272px]">
-          <GlassSurface
-            width="100%"
-            height="100%"
-            borderRadius={16}
-            backgroundOpacity={0.03}
-            distortionScale={-100}
-            greenOffset={4}
-            blueOffset={8}
-          >
-            <div className="relative flex h-full w-full">
-              {/* 选中态：在两格之间平滑滑动 */}
-              <span
-                aria-hidden
-                className="absolute inset-y-0 left-0 w-1/2 rounded-xl bg-mist-100 shadow-[0_8px_24px_-14px_rgba(255,255,255,0.6)] transition-transform duration-[480ms] ease-[cubic-bezier(.34,1.28,.64,1)]"
-                style={{ transform: `translateX(${tab === tabs[0].id ? 0 : 100}%)` }}
-              />
+      {/* 「日记 / 笔记」的切换控件已经挪到顶栏（AppShell），这里只剩搜索和新建 */}
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setSearchOpen(open => !open)}
+          aria-label="搜索"
+          aria-expanded={searchOpen}
+          className={cn(
+            'flex size-13 items-center justify-center rounded-2xl border transition-colors',
+            searchOpen
+              ? 'border-brand-500/35 bg-brand-500/[0.1] text-brand-300'
+              : 'border-line text-mist-500 hover:border-line-strong hover:text-mist-100',
+          )}
+        >
+          <Search className="size-4" strokeWidth={1.5} />
+        </button>
 
-              {tabs.map(item => {
-                const active = tab === item.id
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id)}
-                    aria-pressed={active}
-                    className={cn(
-                      'relative z-10 inline-flex flex-1 items-center justify-center gap-2 rounded-xl text-sm transition-colors duration-300',
-                      active ? 'font-medium text-void' : 'text-mist-400 hover:text-mist-100',
-                    )}
-                  >
-                    <item.icon className="size-4" strokeWidth={active ? 2 : 1.5} />
-                    {item.label}
-                    <span
-                      className={cn(
-                        'text-xs tabular-nums',
-                        active ? 'text-void/55' : 'text-mist-600',
-                      )}
-                    >
-                      {item.count}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </GlassSurface>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSearchOpen(open => !open)}
-            aria-label="搜索"
-            aria-expanded={searchOpen}
-            className={cn(
-              'flex size-13 items-center justify-center rounded-2xl border transition-colors',
-              searchOpen
-                ? 'border-brand-500/35 bg-brand-500/[0.1] text-brand-300'
-                : 'border-line text-mist-500 hover:border-line-strong hover:text-mist-100',
-            )}
-          >
-            <Search className="size-4" strokeWidth={1.5} />
-          </button>
-
-          <Link to={tab === 'note' ? '/app/notes/new' : '/app/diary'}>
-            <Button size="lg">
-              <Plus className="size-4.5" strokeWidth={2} />
-              {tab === 'note' ? '新建笔记' : '记今天的'}
-            </Button>
-          </Link>
-        </div>
+        <Link to={tab === 'note' ? '/app/notes/new' : '/app/diary'}>
+          <Button size="lg">
+            <Plus className="size-4.5" strokeWidth={2} />
+            {tab === 'note' ? '新建笔记' : '记今天的'}
+          </Button>
+        </Link>
       </div>
 
       {/* 搜索框：点右上角的图标才展开 */}

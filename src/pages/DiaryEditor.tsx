@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Clock, FileText, Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Check, Clock, FileText, Loader2, Pencil, Plus, Send, Sparkles, Trash2 } from 'lucide-react'
+import { useParams } from 'react-router-dom'
 import type { DiaryEntry, Mood } from '@/types'
-import GlassSurface from '@/components/reactbits/GlassSurface'
 import { LoadError, Loading } from '@/components/AsyncStates'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { TextArea } from '@/components/ui/Input'
+import { Input, TextArea } from '@/components/ui/Input'
 import { MoodPicker, MoodTag } from '@/components/ui/MoodPicker'
-import { reviewDiaryDay } from '@/lib/ai'
+import { askAboutDay, reviewDiaryDay } from '@/lib/ai'
 import { formatClock, formatDiaryDate, todayKey } from '@/lib/format'
 import { fetchDiary, saveDiary } from '@/lib/store'
 import { useAsync } from '@/lib/useAsync'
@@ -52,10 +51,25 @@ export default function DiaryEditor() {
   /**
    * AI 解读。刻意**不缓存** —— 每点一次都重新生成，
    * 这样改完记录再解读拿到的是最新的一天。调用量很低，没必要为它加一张表。
+   *
+   * 结果里带着 `day`：在 `/app/diary/2026-09-28` 和 `/app/diary/2026-09-27`
+   * 之间切换时组件不会重新挂载，靠这个字段把上一天的结果过滤掉。
    */
-  const [review, setReview] = useState<string | null>(null)
+  const [review, setReview] = useState<{ day: string; text: string } | null>(null)
   const [reviewing, setReviewing] = useState(false)
   const [reviewError, setReviewError] = useState<string | null>(null)
+
+  /** 围绕这一天继续提问 */
+  const [question, setQuestion] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [askError, setAskError] = useState<string | null>(null)
+  const [qaList, setQaList] = useState<
+    { id: string; day: string; question: string; answer: string }[]
+  >([])
+
+  /** 只展示属于「当前这一天」的解读和问答 */
+  const currentReview = review && review.day === day ? review.text : null
+  const currentQa = qaList.filter(item => item.day === day)
 
   /** 只用来让「现在 HH:mm」跟着走，不触发任何刷新。 */
   const [now, setNow] = useState(() => new Date().toISOString())
@@ -137,11 +151,35 @@ export default function DiaryEditor() {
     setReviewError(null)
     try {
       const result = await reviewDiaryDay(day, entries)
-      setReview(result.text)
+      setReview({ day, text: result.text })
     } catch (err) {
       setReviewError(err instanceof Error ? err.message : '解读失败，请稍后再试')
     } finally {
       setReviewing(false)
+    }
+  }
+
+  /** 围绕这一天的记录问一个问题 */
+  const askQuestion = async () => {
+    const value = question.trim()
+    if (!value || asking) return
+    if (entries.length === 0) {
+      setAskError('这一天还没有记录，先写一条再来')
+      return
+    }
+
+    setAsking(true)
+    setAskError(null)
+    setQuestion('')
+    try {
+      const answer = await askAboutDay(day, entries, value)
+      setQaList(prev => [...prev, { id: `q-${Date.now()}`, day, question: value, answer }])
+    } catch (err) {
+      setAskError(err instanceof Error ? err.message : '提问失败，请稍后再试')
+      // 失败就把问题放回输入框，别让人重打一遍
+      setQuestion(value)
+    } finally {
+      setAsking(false)
     }
   }
 
@@ -150,27 +188,7 @@ export default function DiaryEditor() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="h-[38px]">
-          <GlassSurface
-            width="auto"
-            height="100%"
-            borderRadius={999}
-            backgroundOpacity={0.04}
-            distortionScale={-100}
-            greenOffset={4}
-            blueOffset={8}
-          >
-            <Link
-              to="/app/notes"
-              className="inline-flex items-center gap-1.5 px-3 text-sm text-mist-300 transition-colors hover:text-mist-100"
-            >
-              <ArrowLeft className="size-3.5" strokeWidth={1.5} />
-              返回
-            </Link>
-          </GlassSurface>
-        </div>
-
+      <div className="flex flex-wrap items-center justify-end gap-3">
         {saving ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-mist-500">
             <Loader2 className="size-3.5 animate-spin" strokeWidth={1.5} />
@@ -340,9 +358,9 @@ export default function DiaryEditor() {
             </p>
           )}
 
-          {review ? (
+          {currentReview ? (
             <p className="border-l border-brand-500/30 pl-4 text-sm leading-[1.9] whitespace-pre-wrap text-mist-200">
-              {review}
+              {currentReview}
             </p>
           ) : (
             !reviewError && (
@@ -352,6 +370,56 @@ export default function DiaryEditor() {
               </p>
             )
           )}
+
+          {/* 提问：围绕这一天接着问 */}
+          <div className="space-y-3 border-t border-line pt-4">
+            <form
+              className="flex items-center gap-2"
+              onSubmit={event => {
+                event.preventDefault()
+                void askQuestion()
+              }}
+            >
+              <Input
+                value={question}
+                onChange={event => {
+                  setQuestion(event.target.value)
+                  if (askError) setAskError(null)
+                }}
+                placeholder="围绕这一天问点什么…"
+                aria-label="向 AI 提问"
+                className="h-11 flex-1"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                className="h-11 shrink-0"
+                disabled={!question.trim() || asking}
+              >
+                {asking ? (
+                  <Loader2 className="size-4 animate-spin" strokeWidth={1.5} />
+                ) : (
+                  <Send className="size-4" strokeWidth={1.5} />
+                )}
+                问
+              </Button>
+            </form>
+
+            {askError && (
+              <p className="rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-red-300">
+                {askError}
+              </p>
+            )}
+
+            {currentQa.map(item => (
+              <div key={item.id} className="space-y-2">
+                <p className="text-xs text-mist-500">{item.question}</p>
+                <p className="border-l border-brand-500/30 pl-4 text-sm leading-[1.9] whitespace-pre-wrap text-mist-200">
+                  {item.answer}
+                </p>
+              </div>
+            ))}
+          </div>
         </section>
       )}
 

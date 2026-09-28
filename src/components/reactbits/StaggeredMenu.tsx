@@ -16,7 +16,7 @@
  *      改为受控跳转，并自动收起面板。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { gsap } from 'gsap';
 import GlassSurface from './GlassSurface';
 
@@ -50,6 +50,16 @@ export interface StaggeredMenuProps {
   onItemSelect?: (item: StaggeredMenuItem) => void;
   /** 传入后左上角的 logo 变成可点击（本站用来回首页） */
   onLogoSelect?: () => void;
+  /** 【本站新增】顶栏左侧内容。传了它就不渲染默认的 logo 图片 */
+  headerLeft?: ReactNode;
+  /** 【本站新增】顶栏中间内容（本站用来放「日记 / 笔记」切换） */
+  headerCenter?: ReactNode;
+  /** 【本站新增】是否显示右上角的菜单按钮，默认 true */
+  showMenuButton?: boolean;
+  /** 【本站新增】贴底显示的菜单项（本站用来放「退出」），与主菜单项分开 */
+  footerItems?: StaggeredMenuItem[];
+  /** 【本站新增】底部菜单项被点击 */
+  onFooterItemSelect?: (item: StaggeredMenuItem) => void;
 }
 
 export const StaggeredMenu = ({
@@ -70,7 +80,12 @@ export const StaggeredMenu = ({
   onMenuOpen,
   onMenuClose,
   onItemSelect,
-  onLogoSelect
+  onLogoSelect,
+  headerLeft,
+  headerCenter,
+  showMenuButton = true,
+  footerItems,
+  onFooterItemSelect
 }: StaggeredMenuProps) => {
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
@@ -103,24 +118,28 @@ export const StaggeredMenu = ({
       const panel = panelRef.current;
       const preContainer = preLayersRef.current;
 
-      const plusH = plusHRef.current;
-      const plusV = plusVRef.current;
-      const icon = iconRef.current;
-      const textInner = textInnerRef.current;
-
-      if (!panel || !plusH || !plusV || !icon || !textInner) return;
-
       let preLayers: HTMLElement[] = [];
       if (preContainer) {
         preLayers = Array.from(preContainer.querySelectorAll('.sm-prelayer')) as HTMLElement[];
       }
       preLayerElsRef.current = preLayers;
 
+      // ① 先把面板和色块移出屏幕。
+      //    这一步**不能**和下面的按钮初始化绑在一起 —— 本站的详情页会关掉菜单按钮
+      //    （showMenuButton=false），那时 icon/plusH 这些 ref 是 null，
+      //    一旦跟着一起 return，面板就会留在原位盖住整个页面。
       const offscreen = position === 'left' ? -100 : 100;
-      gsap.set([panel, ...preLayers], { xPercent: offscreen, opacity: 1 });
+      if (panel) gsap.set([panel, ...preLayers], { xPercent: offscreen, opacity: 1 });
       if (preContainer) {
         gsap.set(preContainer, { xPercent: 0, opacity: 1 });
       }
+
+      // ② 按钮相关的初始化（没有按钮就跳过）
+      const plusH = plusHRef.current;
+      const plusV = plusVRef.current;
+      const icon = iconRef.current;
+      const textInner = textInnerRef.current;
+      if (!plusH || !plusV || !icon || !textInner) return;
 
       gsap.set(plusH, { transformOrigin: '50% 50%', rotate: 0 });
       gsap.set(plusV, { transformOrigin: '50% 50%', rotate: 90 });
@@ -131,7 +150,7 @@ export const StaggeredMenu = ({
       if (toggleBtnRef.current) gsap.set(toggleBtnRef.current, { color: menuButtonColor });
     });
     return () => ctx.revert();
-  }, [menuButtonColor, position]);
+  }, [menuButtonColor, position, showMenuButton]);
 
   const buildOpenTimeline = useCallback(() => {
     const panel = panelRef.current;
@@ -442,87 +461,104 @@ export const StaggeredMenu = ({
         </div>
 
         <header
-          className="staggered-menu-header absolute top-0 left-0 w-full flex items-center justify-between p-[2em] bg-transparent pointer-events-none z-20"
+          className="staggered-menu-header absolute top-0 left-0 w-full flex items-center justify-between gap-3 bg-transparent pointer-events-none z-20"
           aria-label="Main navigation header"
         >
-          <div
-            className={`sm-logo flex items-center select-none pointer-events-auto ${onLogoSelect ? 'cursor-pointer' : ''}`}
-            aria-label="Logo"
-            role={onLogoSelect ? 'button' : undefined}
-            tabIndex={onLogoSelect ? 0 : undefined}
-            onClick={onLogoSelect}
-            onKeyDown={
-              onLogoSelect
-                ? event => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onLogoSelect();
+          {/* 左：默认是 logo；调用方传了 headerLeft 就用它的（本站列表页给「主页」，其他页给「返回」） */}
+          {headerLeft !== undefined ? (
+            headerLeft
+          ) : (
+            <div
+              className={`sm-logo flex items-center select-none pointer-events-auto ${onLogoSelect ? 'cursor-pointer' : ''}`}
+              aria-label="Logo"
+              role={onLogoSelect ? 'button' : undefined}
+              tabIndex={onLogoSelect ? 0 : undefined}
+              onClick={onLogoSelect}
+              onKeyDown={
+                onLogoSelect
+                  ? event => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        onLogoSelect();
+                      }
                     }
-                  }
-                : undefined
-            }
-          >
-            <img
-              src={logoUrl || '/src/assets/logos/reactbits-gh-white.svg'}
-              alt="Logo"
-              className="sm-logo-img block h-8 w-auto object-contain"
-              draggable={false}
-              width={110}
-              height={24}
-            />
-          </div>
+                  : undefined
+              }
+            >
+              <img
+                src={logoUrl || '/src/assets/logos/reactbits-gh-white.svg'}
+                alt="Logo"
+                className="sm-logo-img block h-8 w-auto object-contain"
+                draggable={false}
+                width={110}
+                height={24}
+              />
+            </div>
+          )}
 
-          <GlassSurface
-            width="auto"
-            height={42}
-            borderRadius={999}
-            backgroundOpacity={0.04}
-            distortionScale={-120}
-            greenOffset={4}
-            blueOffset={8}
-            className="pointer-events-auto"
-          >
-            <button
-              ref={toggleBtnRef}
-              className={`sm-toggle relative inline-flex items-center gap-[0.3rem] bg-transparent border-0 cursor-pointer px-3.5 py-2 font-medium leading-none overflow-visible pointer-events-auto ${
-                open ? 'text-mist-100' : 'text-[#e9e9ef]'
-              }`}
-              aria-label={open ? 'Close menu' : 'Open menu'}
-              aria-expanded={open}
-              aria-controls="staggered-menu-panel"
-              onClick={toggleMenu}
-              type="button"
+          {/* 中：本站用来放「日记 / 笔记」切换 */}
+          {headerCenter !== undefined && headerCenter !== null && (
+            <div className="sm-header-center pointer-events-auto flex min-w-0 justify-center">
+              {headerCenter}
+            </div>
+          )}
+
+          {/* 右：菜单按钮（详情页会关掉） */}
+          {showMenuButton ? (
+            <GlassSurface
+              width="auto"
+              height={42}
+              borderRadius={999}
+              backgroundOpacity={0.04}
+              distortionScale={-120}
+              greenOffset={4}
+              blueOffset={8}
+              className="pointer-events-auto shrink-0"
             >
-            <span
-              ref={textWrapRef}
-              className="sm-toggle-textWrap relative inline-block h-[1em] overflow-hidden whitespace-nowrap w-[var(--sm-toggle-width,auto)] min-w-[var(--sm-toggle-width,auto)]"
-              aria-hidden="true"
-            >
-              <span ref={textInnerRef} className="sm-toggle-textInner flex flex-col leading-none">
-                {textLines.map((l, i) => (
-                  <span className="sm-toggle-line block h-[1em] leading-none" key={i}>
-                    {l}
+              <button
+                ref={toggleBtnRef}
+                className={`sm-toggle relative inline-flex items-center gap-[0.3rem] bg-transparent border-0 cursor-pointer px-3.5 py-2 font-medium leading-none overflow-visible pointer-events-auto ${
+                  open ? 'text-mist-100' : 'text-[#e9e9ef]'
+                }`}
+                aria-label={open ? 'Close menu' : 'Open menu'}
+                aria-expanded={open}
+                aria-controls="staggered-menu-panel"
+                onClick={toggleMenu}
+                type="button"
+              >
+                <span
+                  ref={textWrapRef}
+                  className="sm-toggle-textWrap relative inline-block h-[1em] overflow-hidden whitespace-nowrap w-[var(--sm-toggle-width,auto)] min-w-[var(--sm-toggle-width,auto)]"
+                  aria-hidden="true"
+                >
+                  <span ref={textInnerRef} className="sm-toggle-textInner flex flex-col leading-none">
+                    {textLines.map((l, i) => (
+                      <span className="sm-toggle-line block h-[1em] leading-none" key={i}>
+                        {l}
+                      </span>
+                    ))}
                   </span>
-                ))}
-              </span>
-            </span>
+                </span>
 
-            <span
-              ref={iconRef}
-              className="sm-icon relative w-[14px] h-[14px] shrink-0 inline-flex items-center justify-center [will-change:transform]"
-              aria-hidden="true"
-            >
-              <span
-                ref={plusHRef}
-                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[2px] bg-current rounded-[2px] -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
-              />
-              <span
-                ref={plusVRef}
-                className="sm-icon-line sm-icon-line-v absolute left-1/2 top-1/2 w-full h-[2px] bg-current rounded-[2px] -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
-              />
-            </span>
-            </button>
-          </GlassSurface>
+                <span
+                  ref={iconRef}
+                  className="sm-icon relative w-[14px] h-[14px] shrink-0 inline-flex items-center justify-center [will-change:transform]"
+                  aria-hidden="true"
+                >
+                  <span
+                    ref={plusHRef}
+                    className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[2px] bg-current rounded-[2px] -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
+                  />
+                  <span
+                    ref={plusVRef}
+                    className="sm-icon-line sm-icon-line-v absolute left-1/2 top-1/2 w-full h-[2px] bg-current rounded-[2px] -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
+                  />
+                </span>
+              </button>
+            </GlassSurface>
+          ) : (
+            <span className="shrink-0" aria-hidden="true" />
+          )}
         </header>
 
         <aside
@@ -594,13 +630,38 @@ export const StaggeredMenu = ({
                 </ul>
               </div>
             )}
+
+            {/* 【本站新增】贴底的菜单项（用来放「退出」） */}
+            {footerItems && footerItems.length > 0 && (
+              <ul
+                className="sm-panel-footer mt-auto list-none m-0 p-0 flex flex-col gap-1 border-t border-white/10 pt-6"
+                role="list"
+              >
+                {footerItems.map((it, idx) => (
+                  <li key={it.label + idx} className="leading-none">
+                    <button
+                      type="button"
+                      className="sm-panel-footer-item cursor-pointer border-0 bg-transparent p-0 text-left text-[1.5rem] font-medium leading-none tracking-[-1px] text-mist-500 transition-colors hover:text-mist-100"
+                      aria-label={it.ariaLabel}
+                      onClick={() => {
+                        onFooterItemSelect?.(it);
+                        closeMenu();
+                      }}
+                    >
+                      {it.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </aside>
       </div>
 
       <style>{`
 .sm-scope .staggered-menu-wrapper { position: relative; width: 100%; height: 100%; z-index: 40; pointer-events: none; }
-.sm-scope .staggered-menu-header { position: absolute; top: 0; left: 0; width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 2em; background: transparent; pointer-events: none; z-index: 20; }
+.sm-scope .staggered-menu-header { position: absolute; top: 0; left: 0; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1.1rem 1.25rem; background: transparent; pointer-events: none; z-index: 20; }
+@media (min-width: 1024px) { .sm-scope .staggered-menu-header { padding: 2em; } }
 .sm-scope .staggered-menu-header > * { pointer-events: auto; }
 .sm-scope .sm-logo { display: flex; align-items: center; user-select: none; }
 .sm-scope .sm-logo-img { display: block; height: 32px; width: auto; object-fit: contain; }

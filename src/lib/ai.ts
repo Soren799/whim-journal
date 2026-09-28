@@ -54,3 +54,29 @@ export async function testModelConnection(): Promise<string> {
   const result = data as { text?: string } | null
   return (result?.text ?? '').trim()
 }
+
+/**
+ * 围绕某一天的记录提一个问题。
+ *
+ * 和 `reviewDiaryDay` 调的是同一个 Edge Function，只是多带一个 `question` ——
+ * 函数那边会换成「回答问题」用的提示词，并把问题插进上下文里。
+ */
+export async function askAboutDay(
+  date: string,
+  entries: DiaryEntry[],
+  question: string,
+): Promise<string> {
+  const { data, error } = await supabase.functions.invoke('ai-review', {
+    body: { date, entries, question },
+  })
+
+  if (error) {
+    const detail = await extractFunctionError(error)
+    throw new Error(detail ?? '提问失败，请稍后再试')
+  }
+
+  const result = data as { text?: string } | null
+  const text = (result?.text ?? '').trim()
+  if (!text) throw new Error('模型返回了空内容，换个模型或稍后再试')
+  return text
+}

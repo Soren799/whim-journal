@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { ArrowLeft, Check, Loader2, Save, Trash2 } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import GlassSurface from '@/components/reactbits/GlassSurface'
+import { Check, Loader2, Save, Trash2 } from 'lucide-react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { LoadError, Loading } from '@/components/AsyncStates'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -96,27 +95,7 @@ export default function NoteEditor() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="h-[38px]">
-          <GlassSurface
-            width="auto"
-            height="100%"
-            borderRadius={999}
-            backgroundOpacity={0.04}
-            distortionScale={-100}
-            greenOffset={4}
-            blueOffset={8}
-          >
-            <Link
-              to="/app/notes"
-              className="inline-flex items-center gap-1.5 px-3 text-sm text-mist-300 transition-colors hover:text-mist-100"
-            >
-              <ArrowLeft className="size-3.5" strokeWidth={1.5} />
-              返回
-            </Link>
-          </GlassSurface>
-        </div>
-
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex items-center gap-2">
           {savedAt && (
             <span className="inline-flex items-center gap-1.5 text-xs text-brand-400">
