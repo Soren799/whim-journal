@@ -1,7 +1,4 @@
 {
-  "nodeVersion": "22.17.1",
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
   "rewrites": [
     {
       "source": "/*",
