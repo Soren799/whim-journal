@@ -1,0 +1,69 @@
+# 每次 push 到 main，自动构建并部署到 EdgeOne Pages。
+#
+# ── 需要先配一个 Secret ────────────────────────────────────────────────
+#   GitHub 仓库 → Settings → Secrets and variables → Actions
+#   → New repository secret，名字填 EDGEONE_API_TOKEN
+#   值来自 EdgeOne Pages 控制台 →「API Token」→ 创建（有效期建议选 1 年）
+#
+# ── 为什么 Supabase 那两个值直接写在这里，不走 Secret ──────────────────
+#   因为它们是**公开**的：Vite 会把 VITE_ 前缀的变量直接编进前端产物，
+#   任何人打开你站点的开发者工具都能看到（这是 Supabase 的设计，
+#   anon key 本来就假定公开，真正的防线是数据库上的 RLS 策略）。
+#   放进仓库不增加任何泄露面，反而省掉两个要手工维护的 Secret。
+#   真正需要保密的是 EdgeOne 的 API Token —— 那个走 Secret。
+#
+# ── 部署原理 ──────────────────────────────────────────────────────────
+#   EdgeOne 的 CLI 支持用 API Token 免登录部署：
+#     edgeone makers deploy <目录> -n <项目名> -t <token>
+#   项目不存在会自动创建。因为是在 GitHub 这边构建好的，
+#   所以不受 EdgeOne 平台 Node 版本（预装的 20.18.0 / 22.11.0 都低于
+#   Vite 8 的下限）影响 —— Node 由下面的 setup-node 钉死。
+
+name: Deploy to EdgeOne Pages
+
+on:
+  push:
+    branches: [main]
+  # 也可以在 Actions 页面手动点一次触发
+  workflow_dispatch:
+
+# 同一时间只跑一个部署，新的把排队中的旧的顶掉
+concurrency:
+  group: deploy-edgeone
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      VITE_SUPABASE_URL: https://caazygiceiqwrfzteaor.supabase.co
+      VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNhYXp5Z2ljZWlxd3JmenRlYW9yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA1ODYxNzcsImV4cCI6MjEwNjE2MjE3N30.IWSRhIMTXVKhNXiijRAi-CjXeS1hRCTzUUkNTc4QH9A
+
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 装 Node（22.x，满足 Vite 8 要求的 ≥ 22.12）
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 构建
+        run: npm run build
+
+      - name: 把 edgeone.json 一起放进产物
+        # SPA fallback（深链刷新不 404）靠的就是这个文件里的 rewrites，
+        # 上传时它必须跟着 dist 一起走，否则 /app/notes 这种路径会 404。
+        run: cp edgeone.json dist/edgeone.json
+
+      - name: 部署到 EdgeOne Pages
+        run: |
+          npx --yes edgeone@latest makers deploy ./dist \
+            -n whim-journal \
+            -t "${{ secrets.EDGEONE_API_TOKEN }}" \
+            --json
