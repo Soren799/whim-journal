@@ -1,14 +1,19 @@
 @import 'tailwindcss';
 
 /* ------------------------------------------------------------------ *
- * 安全区（刘海/挖孔屏的顶部状态栏、底部手势条）
+ * 安全区（刘海/挖槽屏的顶部状态栏、底部手势条）
  *
- * 这套值只在「装成 App 跑在 WebView 里」时才会非 0 —— 普通浏览器里
- * env() 取不到，四个变量就是 0px，等于完全没有影响。
+ * 目前**刻意不用**。本站要的是完全沉浸：内容从屏幕最顶端一直铺到最底端，
+ * 哪怕被状态栏和手势条压住也无所谓（PakePlus 打包成 App 后就是这个效果）。
  *
- * 为什么需要它：打包成 App 后页面是全屏的（edge-to-edge），
- * 顶栏会被状态栏/刘海压住、最后一行会被底部手势条盖住。
- * 前提是 index.html 的 viewport 里带了 viewport-fit=cover。
+ * 之所以敢这么干，是因为另外三处已经保证了"看起来是一整块"、不会出现异色条：
+ *   · index.html 的 viewport 带 viewport-fit=cover —— 内容才能铺到屏幕边缘
+ *   · html 铺了底色 —— 上下橡皮筋回弹时不会露出浏览器默认的白
+ *   · <meta name="theme-color"> 用的是页面背景色 —— 系统状态栏和页面同色
+ *
+ * 下面四个变量先留着。哪天想改成"内容避开状态栏"，把对应位置写成
+ *   padding-top: calc(原值 + var(--safe-top))
+ * 就行，一处一处加回去。
  * ------------------------------------------------------------------ */
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
@@ -65,6 +70,9 @@
 @layer base {
   html {
     color-scheme: dark;
+    /* html 也铺上底色：装成 App 全屏后，上下橡皮筋回弹会露出 html 的背景；
+       不设的话会露出浏览器默认的白色，那一闪很突兀 */
+    background-color: var(--color-void);
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
   }

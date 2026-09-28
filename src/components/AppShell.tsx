@@ -71,8 +71,8 @@ export default function AppShell() {
     <div className="relative min-h-svh">
       <Background />
 
-      {/* 顶部给悬浮顶栏留位（并避开状态栏/刘海）；底部留足余量，让最后一条能滑出模糊带（并避开手势条） */}
-      <main className="mx-auto w-full max-w-5xl px-5 pt-[calc(6rem+var(--safe-top))] pb-[calc(14rem+var(--safe-bottom))] sm:px-8 lg:pt-[calc(8rem+var(--safe-top))] lg:pb-[calc(14rem+var(--safe-bottom))]">
+      {/* 顶部：内容从屏幕最顶端开始（悬浮顶栏会压在状态栏上）；底部留足余量让最后一条滑出模糊带 */}
+      <main className="mx-auto w-full max-w-5xl px-5 pt-24 pb-56 sm:px-8 lg:pt-32 lg:pb-56">
         {username && <p className="mb-6 text-right font-mono text-xs text-mist-700">@{username}</p>}
 
         {/* key 跟着路径走：路由一变就重新挂载过渡层，入场动画才会重播 */}

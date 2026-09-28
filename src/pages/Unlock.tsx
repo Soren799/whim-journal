@@ -118,7 +118,7 @@ export default function Unlock() {
     <div className="relative flex min-h-svh flex-col">
       <Background />
 
-      <header className="relative mx-auto w-full max-w-[1120px] px-6 pt-[calc(1.25rem+var(--safe-top))] pb-5 sm:px-8">
+      <header className="relative mx-auto w-full max-w-[1120px] px-6 py-5 sm:px-8">
         <Link to="/" className="inline-flex items-center gap-2.5 text-mist-100">
           <BrandMark size={26} />
           <span className="text-sm font-medium tracking-tight">Whim Journal</span>

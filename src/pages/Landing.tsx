@@ -38,7 +38,7 @@ export default function Landing() {
       </div>
 
       {/* 导航：属于第一屏，跟着一起滚走 */}
-      <header className="relative z-30 px-4 pt-[calc(1.5rem+var(--safe-top))] sm:px-6 sm:pt-[calc(1.75rem+var(--safe-top))]">
+      <header className="relative z-30 px-4 pt-6 sm:px-6 sm:pt-7">
         <div className="mx-auto flex w-full max-w-[1120px] items-center justify-between gap-4">
           <Link
             to="/"
@@ -103,7 +103,7 @@ export default function Landing() {
           否则会被模糊吃掉。两行的间距全部来自行高，默认值（text-lg / text-2xl 自带
           1.75rem / 2rem）对这两个字号来说留白太松，所以用 text-lg/5 这种写法把行高钉死。
         */}
-        <div className="absolute inset-x-0 bottom-[calc(10rem+var(--safe-bottom))]">
+        <div className="absolute inset-x-0 bottom-40">
           <ScrollVelocity
             texts={['Thoughts as they come', '思绪随来随去']}
             velocity={30}
