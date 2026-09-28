@@ -1,0 +1,359 @@
+@import 'tailwindcss';
+
+/* ------------------------------------------------------------------ *
+ * 设计 token —— 中性冷灰 + 唯一一个低饱和点缀色（暗紫 #9B8FBF）。
+ * 参考 Linear / Vercel / Apple：靠留白、层级与细节显贵，不靠颜色。
+ * ------------------------------------------------------------------ */
+@theme {
+  --font-sans:
+    'Inter', 'Inter var', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --font-serif: ui-serif, Georgia, 'Times New Roman', 'Songti SC', 'SimSun', serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Consolas, monospace;
+
+  /* 中性阶：页面底 → 面板 → 抬升 */
+  --color-void: #09090b;
+  --color-hull: #101012;
+  --color-hull-soft: #151517;
+  --color-hull-lift: #1c1c1f;
+
+  --color-line: #ffffff12; /* rgba(255,255,255,0.07) 细边框 */
+  --color-line-strong: #ffffff24; /* rgba(255,255,255,0.14) hover 边框 */
+
+  /* 唯一点缀色：低饱和暗紫 */
+  --color-brand-100: #e2ddef;
+  --color-brand-200: #d0c9e4;
+  --color-brand-300: #bab0d8;
+  --color-brand-400: #a79bcb;
+  --color-brand-500: #9b8fbf;
+  --color-brand-600: #7f74a3;
+  --color-brand-700: #5f567c;
+
+  /* 文字层级 */
+  --color-mist-50: #ffffff;
+  --color-mist-100: #f4f4f5;
+  --color-mist-200: #e4e4e7;
+  --color-mist-300: #a1a1a6;
+  --color-mist-400: #8e8e94;
+  --color-mist-500: #7e7e85;
+  --color-mist-600: #6e6e76;
+  --color-mist-700: #5c5c63;
+
+  --radius-4xl: 2rem;
+}
+
+/* ------------------------------------------------------------------ *
+ * 基础层
+ * ------------------------------------------------------------------ */
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-void font-sans text-mist-300 antialiased;
+    margin: 0;
+    min-height: 100svh;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-mist-100;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-brand-500) 30%, transparent);
+    color: var(--color-mist-50);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #ffffff1a transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #ffffff1a;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+
+  input,
+  textarea,
+  button,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  input[type='range'] {
+    accent-color: var(--color-brand-500);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 组件层
+ * ------------------------------------------------------------------ */
+@layer components {
+  /* ---- 卡片：轻玻璃、细边框、柔和阴影 ---- */
+  .card {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.024), rgba(255, 255, 255, 0.008));
+    border: 1px solid var(--color-line);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.03),
+      0 18px 40px -30px rgba(0, 0, 0, 0.9);
+    transition:
+      transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.22s ease,
+      background 0.22s ease;
+  }
+
+  .card:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-line-strong);
+  }
+
+  /* ---- 主按钮：浅色实心，hover 轻微提亮 ---- */
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    background: var(--color-mist-100);
+    color: var(--color-void);
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color 0.18s ease,
+      box-shadow 0.18s ease,
+      transform 0.18s ease;
+  }
+
+  .btn-primary:hover {
+    background: var(--color-mist-50);
+    box-shadow: 0 10px 30px -14px rgba(255, 255, 255, 0.4);
+  }
+
+  .btn-primary:active {
+    transform: translateY(1px);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 次按钮：细边框 ghost + 一道极淡的斜向光泽
+   * 简化自 Uiverse.io by KhaledMatalkah (old-emu-32, Tags: button, hover)
+   * —— 原作的白光强度 0.34，这里压到 0.10，只留"轻微光泽"的暗示。
+   * ------------------------------------------------------------------ */
+  .btn-ghost {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-line);
+    background: transparent;
+    color: var(--color-mist-200);
+    font-weight: 450;
+    white-space: nowrap;
+    transition:
+      background-color 0.18s ease,
+      border-color 0.18s ease,
+      color 0.18s ease;
+  }
+
+  .btn-ghost::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-110%) skewX(-12deg);
+    background: linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.03) 40%,
+      rgba(255, 255, 255, 0) 70%
+    );
+    pointer-events: none;
+    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .btn-ghost:hover {
+    background-color: rgba(255, 255, 255, 0.04);
+    border-color: var(--color-line-strong);
+    color: var(--color-mist-50);
+  }
+
+  .btn-ghost:hover::before {
+    transform: translateX(110%) skewX(-12deg);
+  }
+
+  .btn-ghost:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 光环按钮「进入空间」
+   * 改造自 Uiverse.io by dexter-st (cowardly-eel-21, Tags: button, hover)
+   * —— 原作是浅色金属底 + hover 时绕圈的青色锥形光；
+   *    这里保留"一圈光绕着边缘转"的手法，换成深色底与唯一点缀色（暗紫）。
+   * ------------------------------------------------------------------ */
+  .btn-halo {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+    color: var(--color-mist-200);
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      color 0.25s ease,
+      box-shadow 0.35s ease;
+  }
+
+  /* 转动的锥形光：铺得比按钮大，靠 overflow 裁掉圈外的部分 */
+  .btn-halo::before {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    top: 50%;
+    left: 50%;
+    width: 240%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: conic-gradient(
+      at 50%,
+      transparent 0%,
+      var(--color-brand-400) 11%,
+      transparent 24%
+    );
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    transition: opacity 0.35s ease;
+    pointer-events: none;
+  }
+
+  /* 内层遮罩：把光压回边缘一圈，只留下 1.5px 的走光 */
+  .btn-halo::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: 1.5px;
+    border-radius: inherit;
+    background: var(--color-hull);
+    pointer-events: none;
+  }
+
+  .btn-halo:hover {
+    color: var(--color-mist-50);
+    box-shadow: 0 0 34px -10px color-mix(in srgb, var(--color-brand-400) 75%, transparent);
+  }
+
+  .btn-halo:hover::before {
+    opacity: 1;
+    animation: halo-spin 1.7s linear infinite;
+  }
+
+  .btn-halo:active {
+    box-shadow: 0 0 20px -10px color-mix(in srgb, var(--color-brand-400) 60%, transparent);
+  }
+
+  /* ---- 背景噪点：几乎看不见，只是为了不让大片深色显得"塑料" ---- */
+  .noise {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.022;
+  }
+}
+
+/* 尊重系统的减弱动效设置 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes halo-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+/* 列表内容切换（笔记 / 日记）时的入场 */
+@keyframes list-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 二级页面的入场
+ *   往下一层（列表 → 详情）：自下浮起；
+ *   返回上一层（详情 → 列表）：自上方落下。
+ * 位移都压得很小 —— 深色底上一点位移就够，给多了反而显得晃。
+ * ------------------------------------------------------------------ */
+@keyframes page-in-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes page-in-back {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,306 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Check, Clock, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
+import type { DiaryEntry, Mood } from '@/types'
+import GlassSurface from '@/components/reactbits/GlassSurface'
+import { LoadError, Loading } from '@/components/AsyncStates'
+import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { TextArea } from '@/components/ui/Input'
+import { MoodPicker, MoodTag } from '@/components/ui/MoodPicker'
+import { formatClock, formatDiaryDate, todayKey } from '@/lib/format'
+import { fetchDiary, saveDiary } from '@/lib/store'
+import { useAsync } from '@/lib/useAsync'
+
+/**
+ * 日记详情 —— 一天一篇，正文由多条「带时刻 + 心情」的记录组成。
+ * 进页面就带好当前时刻；已经记下的每一条都能改（文字和心情都能改），也能单独删。
+ *
+ * 数据落在 supabase 的 notes 表（kind='diary'，一天一行，由唯一索引保证）。
+ * 每次增删改都把整份 entries 写回去 —— 一天的记录量很小，
+ * 整写比逐条对账简单、也不会出现「改了一半」的中间态。
+ *
+ * 记录列表同样用「draft ?? 查回来的值」派生：没动过就是数据库里的，
+ * 动过一次之后以本地这份为准，写成功才更新它。
+ */
+export default function DiaryEditor() {
+  const { date } = useParams()
+  const day = !date || date === 'today' ? todayKey() : date
+
+  const { data, error, loading, reload } = useAsync(() => fetchDiary(day), [day])
+
+  /** 用户改动后的整份记录；null = 还没动过 */
+  const [draft, setDraft] = useState<DiaryEntry[] | null>(null)
+  const entries = draft ?? data?.entries ?? []
+
+  const [text, setText] = useState('')
+  const [mood, setMood] = useState<Mood | undefined>(undefined)
+  const [saving, setSaving] = useState(false)
+  const [savedAt, setSavedAt] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  /** 正在行内编辑的那一条 —— 文字与心情都能改 */
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editingText, setEditingText] = useState('')
+  const [editingMood, setEditingMood] = useState<Mood | undefined>(undefined)
+
+  /** 等待二次确认删除的那一条 */
+  const [pendingDelete, setPendingDelete] = useState<DiaryEntry | null>(null)
+
+  /** 只用来让「现在 HH:mm」跟着走，不触发任何刷新。 */
+  const [now, setNow] = useState(() => new Date().toISOString())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date().toISOString()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  /** 把整份 entries 写回数据库；成功后闪一下「已保存」，失败保留原文并报错。 */
+  const persist = async (next: DiaryEntry[]): Promise<boolean> => {
+    setSaving(true)
+    setSaveError(null)
+    try {
+      await saveDiary(day, next)
+      setDraft(next)
+      setSavedAt(new Date().toISOString())
+      window.setTimeout(() => setSavedAt(null), 2400)
+      return true
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : '保存失败，请稍后再试')
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const addEntry = async () => {
+    const value = text.trim()
+    if (!value || saving) return
+
+    const entryMood = mood
+    const next: DiaryEntry[] = [
+      ...entries,
+      { id: `e-${Date.now()}`, time: new Date().toISOString(), text: value, mood: entryMood },
+    ]
+
+    setText('')
+    setMood(undefined)
+    const ok = await persist(next)
+    if (!ok) {
+      // 写失败就把刚输入的放回去，别让人重打一遍
+      setText(value)
+      setMood(entryMood)
+    }
+  }
+
+  const startEdit = (entry: DiaryEntry) => {
+    setEditingId(entry.id)
+    setEditingText(entry.text)
+    setEditingMood(entry.mood)
+  }
+
+  const commitEdit = async () => {
+    if (!editingId) return
+    const value = editingText.trim()
+    if (!value) return
+
+    const next = entries.map(item =>
+      item.id === editingId ? { ...item, text: value, mood: editingMood } : item,
+    )
+    if (await persist(next)) setEditingId(null)
+  }
+
+  const removeEntry = async (entryId: string) => {
+    const next = entries.filter(item => item.id !== entryId)
+    await persist(next)
+    setPendingDelete(null)
+  }
+
+  if (loading) return <Loading label="正在打开这一天…" />
+  if (error) return <LoadError message={error} onRetry={reload} />
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="h-[38px]">
+          <GlassSurface
+            width="auto"
+            height="100%"
+            borderRadius={999}
+            backgroundOpacity={0.04}
+            distortionScale={-100}
+            greenOffset={4}
+            blueOffset={8}
+          >
+            <Link
+              to="/app/notes"
+              className="inline-flex items-center gap-1.5 px-3 text-sm text-mist-300 transition-colors hover:text-mist-100"
+            >
+              <ArrowLeft className="size-3.5" strokeWidth={1.5} />
+              返回
+            </Link>
+          </GlassSurface>
+        </div>
+
+        {saving ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-mist-500">
+            <Loader2 className="size-3.5 animate-spin" strokeWidth={1.5} />
+            保存中…
+          </span>
+        ) : (
+          savedAt && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-brand-400">
+              <Check className="size-3.5" strokeWidth={1.5} />
+              已保存
+            </span>
+          )
+        )}
+      </div>
+
+      <h1 className="text-2xl font-medium tracking-[-0.02em] text-mist-100 sm:text-3xl">
+        {formatDiaryDate(day)}
+      </h1>
+
+      {saveError && (
+        <p className="rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+          {saveError}（内容还留在页面上，可以再点一次）
+        </p>
+      )}
+
+      {/* 写入区 */}
+      <section className="card space-y-4 rounded-3xl p-5 sm:p-6">
+        <span className="flex items-center gap-2 text-sm font-medium text-mist-200">
+          <Clock className="size-4 text-brand-400" strokeWidth={1.5} />
+          现在 {formatClock(now)}
+        </span>
+
+        <TextArea
+          value={text}
+          onChange={event => setText(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              void addEntry()
+            }
+          }}
+          placeholder="想到什么写什么…"
+          aria-label="日记内容"
+          className="min-h-[130px]"
+        />
+
+        <MoodPicker value={mood} onChange={setMood} />
+
+        <div className="flex justify-end">
+          <Button size="lg" onClick={addEntry} disabled={!text.trim() || saving}>
+            <Plus className="size-4.5" strokeWidth={2} />
+            记下这一笔
+          </Button>
+        </div>
+      </section>
+
+      {/* 时间线：从早到晚 */}
+      {entries.length === 0 ? (
+        <EmptyState icon={FileText} title="这一天还没有记录" />
+      ) : (
+        <div className="card rounded-3xl p-5 sm:p-6">
+          <ol className="space-y-6">
+            {entries.map(item => (
+              <li key={item.id} className="flex gap-4">
+                <span className="w-11 shrink-0 pt-0.5 font-mono text-xs text-mist-600 tabular-nums">
+                  {formatClock(item.time)}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  {editingId === item.id ? (
+                    /* 编辑态：文字与心情都能改 */
+                    <div className="space-y-3 border-l border-line pl-4">
+                      <TextArea
+                        autoFocus
+                        value={editingText}
+                        onChange={event => setEditingText(event.target.value)}
+                        onKeyDown={event => {
+                          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                            event.preventDefault()
+                            void commitEdit()
+                          }
+                          if (event.key === 'Escape') {
+                            event.preventDefault()
+                            setEditingId(null)
+                          }
+                        }}
+                        aria-label="编辑这条记录"
+                        className="min-h-[92px] text-sm leading-[1.8]"
+                      />
+
+                      <MoodPicker value={editingMood} onChange={setEditingMood} />
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          onClick={commitEdit}
+                          disabled={!editingText.trim() || saving}
+                        >
+                          保存
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setEditingId(null)}>
+                          取消
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* 只读态：竖线只跟着正文，操作行靠间距分开，避免两条线看混 */
+                    <div className="flex flex-col gap-3">
+                      <p className="text-sm leading-[1.8] text-mist-200 whitespace-pre-wrap border-l border-line pl-4">
+                        {item.text}
+                      </p>
+
+                      <div className="flex items-center gap-3 pl-4">
+                        <MoodTag mood={item.mood} />
+
+                        <div className="ml-auto flex items-center gap-4">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(item)}
+                            aria-label="编辑这条记录"
+                            title="编辑"
+                            className="rounded-lg p-2 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300"
+                          >
+                            <Pencil className="size-3.5" strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDelete(item)}
+                            aria-label="删除这条记录"
+                            title="删除"
+                            className="rounded-lg p-2 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300"
+                          >
+                            <Trash2 className="size-3.5" strokeWidth={1.5} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="删除这条记录？"
+        description={
+          pendingDelete
+            ? `「${pendingDelete.text.slice(0, 24)}${pendingDelete.text.length > 24 ? '…' : ''}」会被移除。`
+            : undefined
+        }
+        busy={saving}
+        onConfirm={() => {
+          if (pendingDelete) void removeEntry(pendingDelete.id)
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
+    </div>
+  )
+}
