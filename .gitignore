@@ -20,6 +20,9 @@ dist-ssr
 # Reasonix 宿主目录（本地工具用，不属于项目）
 .reasonix/
 
+# EdgeOne CLI 的本地项目状态（每台机器自己生成，不需要进仓库）
+.edgeone/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
