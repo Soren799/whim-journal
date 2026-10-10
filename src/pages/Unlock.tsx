@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, KeyRound, Loader2 } from 'lucide-react'
+import { ArrowRight, KeyRound, Loader2, RotateCw } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import Background from '@/components/Background'
 import BrandMark from '@/components/BrandMark'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { signIn } from '@/lib/auth'
-import { extractFunctionError } from '@/lib/functions'
+import { asUserFacingError, UserFacingError } from '@/lib/errors'
+import { describeFunctionFailure } from '@/lib/functions'
 import { supabase, supabaseConfigError } from '@/lib/supabase'
 
 const MIN_PASSWORD = 8
@@ -21,6 +22,11 @@ type Mode = 'login' | 'redeem'
  *
  * 兑换走的是 supabase/functions/redeem-invite（service_role 在服务端建号，
  * 客户端永远拿不到它）；登录走 signInWithPassword，邮箱是合成的，用户看不到。
+ *
+ * 关于报错：错误统一是 `UserFacingError`，它带着两个额外信息 ——
+ * `retryable`（重试有没有意义）和 `hint`（下一步该干什么）。界面据此决定
+ * 要不要给「重试」按钮、要不要给「用邀请码注册」的入口。这样「网络没通」
+ * 和「邀请码已用过」不再长得一模一样。
  */
 export default function Unlock() {
   const [mode, setMode] = useState<Mode>('login')
@@ -28,7 +34,7 @@ export default function Unlock() {
   const [code, setCode] = useState('')
   const [nickname, setNickname] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<UserFacingError | null>(null)
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
 
@@ -37,18 +43,18 @@ export default function Unlock() {
     setError(null)
   }
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault()
+  const submit = async () => {
     if (busy) return
 
+    // ---------------------------------------------------------------- 登录
     if (mode === 'login') {
       const name = username.trim()
       if (!name) {
-        setError('请填写账号名')
+        setError(new UserFacingError('请填写账号名'))
         return
       }
       if (!password) {
-        setError('请填写密码')
+        setError(new UserFacingError('请填写密码'))
         return
       }
 
@@ -58,30 +64,30 @@ export default function Unlock() {
         await signIn(name, password)
         navigate('/app')
       } catch (err) {
-        setError(err instanceof Error ? err.message : '登录失败，请稍后再试')
+        setError(asUserFacingError(err, '登录失败，请稍后再试'))
       } finally {
         setBusy(false)
       }
       return
     }
 
-    // ---- 兑换邀请码 ----
+    // ---------------------------------------------------------- 兑换邀请码
     if (supabaseConfigError) {
-      setError(supabaseConfigError)
+      setError(new UserFacingError(supabaseConfigError))
       return
     }
 
     const rawCode = code.trim()
     if (!rawCode) {
-      setError('请先填写邀请码')
+      setError(new UserFacingError('请先填写邀请码'))
       return
     }
     if (password.length < MIN_PASSWORD) {
-      setError(`密码至少 ${MIN_PASSWORD} 位`)
+      setError(new UserFacingError(`密码至少 ${MIN_PASSWORD} 位`))
       return
     }
     if (nickname.trim().length > 24) {
-      setError('昵称最多 24 个字')
+      setError(new UserFacingError('昵称最多 24 个字'))
       return
     }
 
@@ -93,25 +99,44 @@ export default function Unlock() {
         body: { code: rawCode, password, nickname: nickname.trim() },
       })
       if (fnError) {
-        // FunctionsHttpError 里带着函数返回的 JSON（{ error: '邀请码无效或已被使用' }）
-        const detail = await extractFunctionError(fnError)
-        setError(detail ?? '服务暂时不可用，请稍后再试')
+        setError(await describeFunctionFailure(fnError))
         return
       }
       const created = data as { username?: string } | null
       if (!created?.username) {
-        setError('注册返回格式异常，请稍后再试')
+        setError(
+          new UserFacingError('注册返回的内容看不懂，请稍后再试。', {
+            hint: '如果反复出现，把这句话告诉站长。',
+          }),
+        )
         return
       }
 
       // ② 拿分配到的账号名登录（合成邮箱 + 刚才设的密码）
-      await signIn(created.username, password)
+      //    这一步失败时账号其实**已经建好了** —— 必须把这件事说清楚，
+      //    否则用户以为注册白费了，会再拿一个新邀请码重来一遍。
+      try {
+        await signIn(created.username, password)
+      } catch (err) {
+        const reason = asUserFacingError(err, '自动登录没成功。')
+        setError(
+          new UserFacingError(`账号 ${created.username} 已经建好了，但没能自动登进去。`, {
+            hint: `${reason.message}请切到「直接登录」，用刚设的密码登一次 —— 不用再兑换邀请码。`,
+          }),
+        )
+        return
+      }
       navigate('/app')
     } catch (err) {
-      setError(err instanceof Error ? err.message : '注册失败，请稍后再试')
+      setError(asUserFacingError(err, '注册失败，请稍后再试'))
     } finally {
       setBusy(false)
     }
+  }
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    void submit()
   }
 
   return (
@@ -213,9 +238,37 @@ export default function Unlock() {
               )}
 
               {error && (
-                <p className="rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
-                  {error}
-                </p>
+                <div className="rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-xs">
+                  <p className="leading-relaxed text-red-300">{error.message}</p>
+                  {error.hint && (
+                    <p className="mt-1 leading-relaxed text-red-300/75">{error.hint}</p>
+                  )}
+                  {(error.retryable || (mode === 'login' && error.hint)) && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      {error.retryable && (
+                        <button
+                          type="button"
+                          onClick={() => void submit()}
+                          disabled={busy}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-400/30 px-2 py-1 text-red-200 transition-colors hover:border-red-400/60 disabled:opacity-50"
+                        >
+                          <RotateCw className="size-3" strokeWidth={1.5} />
+                          重试
+                        </button>
+                      )}
+                      {mode === 'login' && error.hint && (
+                        <button
+                          type="button"
+                          onClick={() => switchMode('redeem')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-brand-500/30 px-2 py-1 text-brand-300 transition-colors hover:border-brand-500/60"
+                        >
+                          <KeyRound className="size-3" strokeWidth={1.5} />
+                          用邀请码注册
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
 
               <Button type="submit" size="lg" className="w-full" disabled={busy}>

@@ -13,6 +13,7 @@
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigError, toAuthEmail } from '@/lib/supabase'
+import { OFFLINE_MESSAGE, UserFacingError } from '@/lib/errors'
 
 export interface AuthState {
   /** null = 还在确认（刷新页面后读缓存会话）；undefined = 未登录 */
@@ -57,24 +58,56 @@ export function useAuth(): AuthState {
  * Supabase Auth 没有「用户名」这种身份，只有邮箱/手机号，
  * 所以这里把账号名拼成合成邮箱再调 signInWithPassword（用户永远看不到那个邮箱）。
  */
+/** 网络层失败的特征：连不上时 supabase-js 会给 status 0，或直接抛异常。 */
+function isNetworkFailure(error: { message?: string; status?: number; name?: string }): boolean {
+  const message = (error.message ?? '').toLowerCase()
+  return (
+    error.status === 0 ||
+    error.name === 'AuthRetryableFetchError' ||
+    message.includes('fetch') ||
+    message.includes('network') ||
+    message.includes('load failed')
+  )
+}
+
 export async function signIn(username: string, password: string): Promise<void> {
-  if (supabaseConfigError) throw new Error(supabaseConfigError)
+  if (supabaseConfigError) throw new UserFacingError(supabaseConfigError)
 
   const name = username.trim().toLowerCase()
-  if (!name) throw new Error('请填写账号名')
-  if (!password) throw new Error('请填写密码')
+  if (!name) throw new UserFacingError('请填写账号名')
+  if (!password) throw new UserFacingError('请填写密码')
 
-  const { error } = await supabase.auth.signInWithPassword({
-    email: toAuthEmail(name),
-    password,
-  })
-  if (error) {
-    // Supabase 的错误信息是英文的，这里给出与界面一致的中文提示
-    if (error.message.toLowerCase().includes('invalid login')) {
-      throw new Error('账号名或密码不正确')
-    }
-    throw new Error(error.message)
+  let failure: { message: string; status?: number; name?: string } | null = null
+  try {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: toAuthEmail(name),
+      password,
+    })
+    failure = error
+  } catch {
+    // 连不上时 supabase-js 直接抛，而不是返回 error
+    throw new UserFacingError(OFFLINE_MESSAGE, { retryable: true })
   }
+
+  if (!failure) return
+
+  if (isNetworkFailure(failure)) {
+    throw new UserFacingError(OFFLINE_MESSAGE, { retryable: true })
+  }
+
+  // Supabase 对「账号不存在」和「密码不对」返回的是同一条错误 —— 这是故意的，
+  // 否则任何人都能拿登录接口枚举出哪些账号名已经被注册。
+  // 所以这里也只能给一句同时覆盖两种情况的话 + 一个注册入口，
+  // 而不是去"精确判断"账号存不存在（那等于把这个枚举缺陷重新引入）。
+  const message = failure.message.toLowerCase()
+  if (message.includes('invalid login') || message.includes('invalid_credentials')) {
+    throw new UserFacingError('账号名或密码不正确', {
+      hint: '如果这是你第一次来，先用邀请码注册一个账号。',
+    })
+  }
+
+  // 其余情况原样透出（Supabase 的原文是英文，但至少能看出是哪一类问题）
+  throw new UserFacingError(failure.message)
 }
 
 export async function signOut(): Promise<void> {
