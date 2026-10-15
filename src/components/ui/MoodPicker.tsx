@@ -23,7 +23,7 @@ export function MoodPicker({
             onClick={() => onChange(active ? undefined : item.id)}
             aria-pressed={active}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors',
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors',
               active
                 ? 'border-brand-500/40 bg-brand-500/[0.12] text-mist-100'
                 : 'border-line text-mist-600 hover:border-line-strong hover:text-mist-300',

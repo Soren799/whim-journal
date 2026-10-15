@@ -3,9 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- interactive-widget=resizes-content：Android 上键盘弹出时压缩布局视口（iOS 本来就是
+         这个行为），输入长文时正文区和按钮才不会被键盘挡住；桌面浏览器会忽略这一项 -->
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="color-scheme" content="dark" />
     <!-- 让系统状态栏的颜色和页面背景完全一致（装成 App 时状态栏才不会成一条异色带） -->

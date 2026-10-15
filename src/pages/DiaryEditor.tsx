@@ -238,22 +238,27 @@ export default function DiaryEditor() {
         <MoodPicker value={mood} onChange={setMood} />
 
         <div className="flex justify-end">
-          <Button size="lg" onClick={addEntry} disabled={!text.trim() || saving}>
+          <Button
+            size="lg"
+            className="w-full sm:w-auto"
+            onClick={addEntry}
+            disabled={!text.trim() || saving}
+          >
             <Plus className="size-4.5" strokeWidth={2} />
             记下这一笔
           </Button>
         </div>
       </section>
 
-      {/* 时间线：从早到晚 */}
+      {/* 时间线：从早到晚。手机上时间一行置顶、正文通栏；sm 起回到左时间列 */}
       {entries.length === 0 ? (
         <EmptyState icon={FileText} title="这一天还没有记录" />
       ) : (
         <div className="card rounded-3xl p-5 sm:p-6">
           <ol className="space-y-6">
             {entries.map(item => (
-              <li key={item.id} className="flex gap-4">
-                <span className="w-11 shrink-0 pt-0.5 font-mono text-xs text-mist-600 tabular-nums">
+              <li key={item.id} className="flex flex-col gap-2 sm:flex-row sm:gap-4">
+                <span className="shrink-0 font-mono text-xs text-mist-600 tabular-nums sm:w-11 sm:pt-0.5">
                   {formatClock(item.time)}
                 </span>
 
@@ -310,7 +315,7 @@ export default function DiaryEditor() {
                             onClick={() => startEdit(item)}
                             aria-label="编辑这条记录"
                             title="编辑"
-                            className="rounded-lg p-2 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300"
+                            className="relative rounded-lg p-2 text-mist-700 transition-colors after:absolute after:-inset-2 after:content-[''] hover:bg-white/[0.03] hover:text-mist-300"
                           >
                             <Pencil className="size-3.5" strokeWidth={1.5} />
                           </button>
@@ -319,7 +324,7 @@ export default function DiaryEditor() {
                             onClick={() => setPendingDelete(item)}
                             aria-label="删除这条记录"
                             title="删除"
-                            className="rounded-lg p-2 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300"
+                            className="relative rounded-lg p-2 text-mist-700 transition-colors after:absolute after:-inset-2 after:content-[''] hover:bg-white/[0.03] hover:text-mist-300"
                           >
                             <Trash2 className="size-3.5" strokeWidth={1.5} />
                           </button>

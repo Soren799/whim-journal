@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ArrowLeft, FileText, NotebookPen } from 'lucide-react'
-import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, FileText, NotebookPen, Plus } from 'lucide-react'
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Background from '@/components/Background'
 import BrandMark from '@/components/BrandMark'
 import PageTransition from '@/components/PageTransition'
@@ -35,6 +35,10 @@ type ListTab = 'diary' | 'note'
  *
  * 菜单面板收在右上角，点开才出现（React Bits 的 StaggeredMenu）；
  * 「退出」被单独放到面板最底部，并且点了要二次确认。
+ *
+ * 新建入口：lg 以下是右下角的悬浮圆钮（拇指可及，浮在渐进模糊带之上），
+ * 跟着当前 tab 跳「新建笔记」或「记今天的」；lg 及以上不显示 ——
+ * 右上角的普通按钮由列表页自己渲染，两处共用同一个 tab 状态。
  */
 export default function AppShell() {
   const navigate = useNavigate()
@@ -71,9 +75,13 @@ export default function AppShell() {
     <div className="relative min-h-svh">
       <Background />
 
-      {/* 顶部：内容从屏幕最顶端开始（悬浮顶栏会压在状态栏上）；底部留足余量让最后一条滑出模糊带 */}
-      <main className="mx-auto w-full max-w-5xl px-5 pt-24 pb-56 sm:px-8 lg:pt-32 lg:pb-56">
-        {username && <p className="mb-6 text-right font-mono text-xs text-mist-700">@{username}</p>}
+      {/* 顶部：内容从屏幕最顶端开始（顶栏是悬浮的）；底部留白手机收窄 —— 让一屏多露
+          一点内容，同时仍够最后一条滑出模糊带（模糊带在手机上也降到了 7rem） */}
+      <main className="mx-auto w-full max-w-5xl px-5 pt-20 pb-40 sm:px-8 sm:pb-48 lg:pt-32 lg:pb-56">
+        {/* 列表页的 @用户名 跟搜索合成了一行（在 NotesList 里），这里只管其他页面 */}
+        {username && !isListPage && (
+          <p className="mb-4 text-right font-mono text-xs text-mist-700">@{username}</p>
+        )}
 
         {/* key 跟着路径走：路由一变就重新挂载过渡层，入场动画才会重播 */}
         <PageTransition key={location.pathname}>
@@ -86,6 +94,8 @@ export default function AppShell() {
         position="bottom"
         target="page"
         height="10rem"
+        responsive
+        mobileHeight="7rem"
         strength={2.5}
         divCount={6}
         curve="bezier"
@@ -123,6 +133,19 @@ export default function AppShell() {
           onLogoSelect={() => navigate('/')}
         />
       </div>
+
+      {/* 列表页右下角的悬浮新建钮（lg 以下）。放在页面过渡层之外：
+          PageTransition 的入场位移会让内部的 fixed 元素短暂失真。 */}
+      {isListPage && (
+        <Link
+          to={tab === 'note' ? '/app/notes/new' : '/app/diary'}
+          aria-label={tab === 'note' ? '新建笔记' : '记今天的'}
+          title={tab === 'note' ? '新建笔记' : '记今天的'}
+          className="btn-primary fixed right-5 bottom-6 z-30 size-14 shadow-[0_12px_32px_-12px_rgba(0,0,0,0.55)] lg:hidden"
+        >
+          <Plus className="size-6" strokeWidth={2} />
+        </Link>
+      )}
 
       <ConfirmDialog
         open={confirmSignOut}

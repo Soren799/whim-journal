@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Input } from '@/components/ui/Input'
 import { MoodTag } from '@/components/ui/MoodPicker'
 import { Panel } from '@/components/ui/Panel'
+import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/cn'
 import { countWords, formatClock, formatDiaryDate, relativeTime } from '@/lib/format'
 import { noteExcerpt } from '@/lib/note'
@@ -27,6 +28,8 @@ export default function NotesList() {
    */
   const [searchParams] = useSearchParams()
   const tab: Tab = searchParams.get('tab') === 'note' ? 'note' : 'diary'
+
+  const { username } = useAuth()
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -85,29 +88,38 @@ export default function NotesList() {
 
   return (
     <div className="space-y-5">
-      {/* 「日记 / 笔记」的切换控件已经挪到顶栏（AppShell），这里只剩搜索和新建 */}
-      <div className="flex items-center justify-end gap-2">
+      {/*
+        切换控件在顶栏、新建在右下角悬浮钮（都在 AppShell，跟随同一个 tab 状态）。
+        搜索缩成 40px 圆钮靠左 —— 和顶栏「回到首页」同款、同一条左线对齐；
+        右边把 @用户名 一起收进这一行，内容区顶部不再多出一整行孤零零的大按钮。
+        lg 及以上悬浮钮不出现，新建按钮在右侧补回。
+      */}
+      <div className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => setSearchOpen(open => !open)}
           aria-label="搜索"
           aria-expanded={searchOpen}
+          title="搜索"
           className={cn(
-            'flex size-13 items-center justify-center rounded-2xl border transition-colors',
+            'flex size-10 shrink-0 items-center justify-center rounded-full border transition-colors',
             searchOpen
               ? 'border-brand-500/35 bg-brand-500/[0.1] text-brand-300'
-              : 'border-line text-mist-500 hover:border-line-strong hover:text-mist-100',
+              : 'border-line bg-white/[0.04] text-mist-200 hover:border-line-strong hover:text-mist-100',
           )}
         >
           <Search className="size-4" strokeWidth={1.5} />
         </button>
 
-        <Link to={tab === 'note' ? '/app/notes/new' : '/app/diary'}>
-          <Button size="lg">
-            <Plus className="size-4.5" strokeWidth={2} />
-            {tab === 'note' ? '新建笔记' : '记今天的'}
-          </Button>
-        </Link>
+        <div className="flex min-w-0 items-center gap-3">
+          {username && <p className="font-mono text-xs text-mist-700">@{username}</p>}
+          <Link to={tab === 'note' ? '/app/notes/new' : '/app/diary'} className="hidden lg:block">
+            <Button size="lg">
+              <Plus className="size-4.5" strokeWidth={2} />
+              {tab === 'note' ? '新建笔记' : '记今天的'}
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* 搜索框：点右上角的图标才展开 */}
@@ -144,7 +156,7 @@ export default function NotesList() {
           <EmptyState
             icon={Search}
             title={query ? '没有匹配的笔记' : '还没有笔记'}
-            description={query ? undefined : '点右上角「新建笔记」写下第一篇。'}
+            description={query ? undefined : '点「＋」写下第一篇。'}
             action={
               query ? (
                 <Button variant="ghost" size="sm" onClick={() => setQuery('')}>
@@ -158,7 +170,10 @@ export default function NotesList() {
             {notes.map(note => (
               <Panel key={note.id} className="overflow-hidden">
                 <div className="flex items-stretch">
-                  <Link to={`/app/notes/${note.id}`} className="block min-w-0 flex-1 px-6 py-5">
+                  <Link
+                    to={`/app/notes/${note.id}`}
+                    className="block min-w-0 flex-1 px-5 py-4 sm:px-6 sm:py-5"
+                  >
                     <div className="space-y-2.5">
                       <h3 className="text-base leading-snug font-medium text-mist-100">
                         {note.title || '无标题'}
@@ -178,7 +193,7 @@ export default function NotesList() {
                     onClick={() => setPending({ kind: 'note', id: note.id, label: note.title })}
                     aria-label="删除这条笔记"
                     title="删除这条笔记"
-                    className="flex shrink-0 items-center border-l border-line px-5 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300"
+                    className="flex shrink-0 items-center border-l border-line px-4 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300 sm:px-5"
                   >
                     <Trash2 className="size-4" strokeWidth={1.5} />
                   </button>
@@ -210,7 +225,10 @@ export default function NotesList() {
               return (
                 <Panel key={item.id} className="overflow-hidden">
                   <div className="flex items-stretch">
-                    <Link to={`/app/diary/${item.date}`} className="block min-w-0 flex-1 px-6 py-5">
+                    <Link
+                      to={`/app/diary/${item.date}`}
+                      className="block min-w-0 flex-1 px-5 py-4 sm:px-6 sm:py-5"
+                    >
                       <div className="space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <h3 className="text-base leading-snug font-medium text-mist-100">
@@ -245,7 +263,7 @@ export default function NotesList() {
                       }
                       aria-label="删除这一天的日记"
                       title="删除这一天的日记"
-                      className="flex shrink-0 items-center border-l border-line px-5 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300"
+                      className="flex shrink-0 items-center border-l border-line px-4 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300 sm:px-5"
                     >
                       <Trash2 className="size-4" strokeWidth={1.5} />
                     </button>

@@ -152,7 +152,7 @@ export default function NoteEditor() {
           spellCheck={false}
           aria-label="笔记正文"
           placeholder="想到什么写什么…"
-          className="min-h-[54vh] rounded-2xl border-transparent bg-transparent px-4 py-4 text-[15px] leading-[1.85] focus:bg-transparent lg:min-h-[62vh]"
+          className="min-h-[54svh] rounded-2xl border-transparent bg-transparent px-4 py-4 text-base leading-[1.85] focus:bg-transparent sm:text-[15px] lg:min-h-[62svh]"
         />
       </div>
 
