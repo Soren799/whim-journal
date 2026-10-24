@@ -51,6 +51,13 @@ export default function NotesList() {
 
   const [pending, setPending] = useState<PendingDelete | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  /** 点删除先清掉上一次的报错，再打开确认框 */
+  const openDelete = (target: PendingDelete) => {
+    setDeleteError(null)
+    setPending(target)
+  }
 
   const notes = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -66,19 +73,26 @@ export default function NotesList() {
   const diaries = useMemo(() => {
     const q = query.trim().toLowerCase()
     return allDiaries
-      .filter(item => (q === '' ? true : item.entries.some(e => e.text.toLowerCase().includes(q))))
+      .filter(item =>
+        q === ''
+          ? true
+          : item.entries.some(e => String(e.text ?? '').toLowerCase().includes(q)),
+      )
       .sort((a, b) => b.date.localeCompare(a.date))
   }, [allDiaries, query])
 
   const confirmDelete = async () => {
     if (!pending) return
     setDeleting(true)
+    setDeleteError(null)
     try {
       await deleteNote(pending.id)
       setPending(null)
       reload()
-    } catch {
-      // 删除失败就留在确认框里，用户可以再试或取消
+    } catch (err) {
+      // 删除失败就把原因显示在确认框里，用户可以再试或取消
+      setDeleteError(err instanceof Error ? err.message : '删除失败，请稍后再试')
+    } finally {
       setDeleting(false)
     }
   }
@@ -190,7 +204,9 @@ export default function NotesList() {
 
                   <button
                     type="button"
-                    onClick={() => setPending({ kind: 'note', id: note.id, label: note.title })}
+                    onClick={() =>
+                      openDelete({ kind: 'note', id: note.id, label: note.title })
+                    }
                     aria-label="删除这条笔记"
                     title="删除这条笔记"
                     className="flex shrink-0 items-center border-l border-line px-4 text-mist-700 transition-colors hover:bg-white/[0.03] hover:text-mist-300 sm:px-5"
@@ -259,7 +275,11 @@ export default function NotesList() {
                     <button
                       type="button"
                       onClick={() =>
-                        setPending({ kind: 'diary', id: item.id, label: formatDiaryDate(item.date) })
+                        openDelete({
+                          kind: 'diary',
+                          id: item.id,
+                          label: formatDiaryDate(item.date),
+                        })
                       }
                       aria-label="删除这一天的日记"
                       title="删除这一天的日记"
@@ -278,6 +298,7 @@ export default function NotesList() {
         open={pending !== null}
         title="删除这一条？"
         description={pending ? `「${pending.label}」会被移除，无法撤销。` : undefined}
+        error={deleteError}
         onConfirm={confirmDelete}
         onCancel={() => setPending(null)}
         busy={deleting}

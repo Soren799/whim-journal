@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import BrandMark from '@/components/BrandMark'
 import RequireAuth, { RedirectIfAuthed } from '@/components/AuthGuard'
 
@@ -22,6 +22,22 @@ function RouteFallback() {
       <span className="text-sm text-mist-600">正在加载…</span>
     </div>
   )
+}
+
+/**
+ * key 跟着路由参数走：换日期 / 换笔记必然整体重挂载，编辑器里的
+ * 草稿、行内编辑、AI 问答这些 state 不会串到别的日期（另一篇）上。
+ * 目前 AppShell 的 PageTransition 已经按 pathname 重挂载了，这是给它
+ * 上的一层保险 —— 将来过渡层改成共享布局也不会把 A 天的草稿写进 B 天。
+ */
+function DiaryEditorPage() {
+  const { date } = useParams()
+  return <DiaryEditor key={date ?? 'today'} />
+}
+
+function NoteEditorPage() {
+  const { id } = useParams()
+  return <NoteEditor key={id ?? 'new'} />
 }
 
 export default function App() {
@@ -71,10 +87,10 @@ export default function App() {
           {/* 工作台已移除：进入 /app 直接落在笔记列表 */}
           <Route index element={<Navigate to="/app/notes" replace />} />
           <Route path="notes" element={<NotesList />} />
-          <Route path="notes/:id" element={<NoteEditor />} />
+          <Route path="notes/:id" element={<NoteEditorPage />} />
           {/* 日记是一天一篇：/app/diary 就是今天，也可以指定日期 */}
-          <Route path="diary" element={<DiaryEditor />} />
-          <Route path="diary/:date" element={<DiaryEditor />} />
+          <Route path="diary" element={<DiaryEditorPage />} />
+          <Route path="diary/:date" element={<DiaryEditorPage />} />
           <Route path="settings" element={<Settings />} />
         </Route>
 

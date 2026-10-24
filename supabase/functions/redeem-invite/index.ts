@@ -25,6 +25,34 @@ const EMAIL_DOMAIN = 'whim-journal.local'
 /** 密码最短长度，和前端的提示保持一致 */
 const MIN_PASSWORD = 8
 
+/** GoTrue 用 bcrypt 存密码（上限 72 字节），超长密码要等到建号那一步才失败 */
+const MAX_PASSWORD_BYTES = 72
+
+/**
+ * 同一 IP 的尝试节流（内存滑动窗口，尽力而为）。
+ * Edge Function 的 isolate 可能重启或并存多个实例，这份计数不精确，
+ * 但足以把「脚本化的连续爆破」拖到不现实 —— 邀请码的熵集中在
+ * WHIM-XXXX 尾部 4 位（约 36⁴），没有这层的话可以逐个词表去碰。
+ * 真人偶尔输错几次完全不受影响。
+ */
+const ATTEMPT_WINDOW_MS = 10 * 60_000
+const ATTEMPT_LIMIT = 30
+const attemptsByIp = new Map<string, number[]>()
+
+function allowAttempt(ip: string): boolean {
+  const now = Date.now()
+  const recent = (attemptsByIp.get(ip) ?? []).filter(t => now - t < ATTEMPT_WINDOW_MS)
+  recent.push(now)
+  attemptsByIp.set(ip, recent)
+  // 顺手清掉早就过期的 IP，防止 Map 无限增长
+  if (attemptsByIp.size > 1000) {
+    for (const [key, times] of attemptsByIp) {
+      if (times.every(t => now - t >= ATTEMPT_WINDOW_MS)) attemptsByIp.delete(key)
+    }
+  }
+  return recent.length <= ATTEMPT_LIMIT
+}
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -45,6 +73,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method !== 'POST') {
     return json({ error: '只支持 POST' }, 405)
   }
+
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
+  if (!allowAttempt(ip)) {
+    return json({ error: '尝试太频繁了，请过 10 分钟再试' }, 429)
+  }
+
   if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
     return json({ error: '服务端环境变量缺失，检查 Edge Function 的 Secrets' }, 500)
   }
@@ -67,6 +101,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (code.length > 64) return json({ error: '邀请码格式不对' }, 400)
   if (password.length < MIN_PASSWORD) {
     return json({ error: `密码至少 ${MIN_PASSWORD} 位` }, 400)
+  }
+  // 提前拦下超长密码：GoTrue 那边只会报一个看不懂的错，还会白白走一遍占码/退码
+  if (new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES) {
+    return json({ error: '密码太长了（最多 72 字节），请换一个短一点的' }, 400)
   }
   if (nickname.length > 24) {
     return json({ error: '昵称最多 24 个字' }, 400)

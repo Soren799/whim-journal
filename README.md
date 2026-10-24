@@ -101,7 +101,7 @@ DEPLOY.md                   部署上线手册（EdgeOne + Supabase）
 | `/app/notes/:id` | 笔记详情 | 纯文本，没有 Markdown、没有预览 |
 | `/app/diary` | 日记 · 今天 | 一天一篇，进页面即带好当前时刻 |
 | `/app/diary/:date` | 日记 · 指定日期 | 例如 `/app/diary/2026-09-25` |
-| `/app/settings` | 设置 | Provider / Base URL / Key / 模型 / 假测试连接 |
+| `/app/settings` | 设置 | Provider / Base URL / Key / 模型 / 测试连接（真的调一次模型） |
 
 未匹配的路径会重定向回 `/`。`/app` 下面全部要求登录 —— 没登录会被送到 `/unlock`
 （`src/components/AuthGuard.tsx`）。注意这只是界面层的守卫，**真正的防线是数据库上的 RLS**。
@@ -240,7 +240,7 @@ DEPLOY.md                   部署上线手册（EdgeOne + Supabase）
 - AI 只用在「日记解读」这一处，而且用的是**每个用户自己的 Key**；
   `user_settings.api_key` 是明文存在数据库里的（靠 RLS 保护，只有本人读得到），
   但**模型调用发生在 Edge Function 里**，Key 不会随请求发到浏览器之外的地方；
-- 设置页的「导出 / 导入 / 清除本地数据」三个按钮还是占位。
+- 设置页的「清除全部数据」是真的（带二次确认，连日记一起删）；「导出 / 导入」还没有做。
 
 ### 写数据时的一条约定
 
@@ -291,3 +291,6 @@ DEPLOY.md                   部署上线手册（EdgeOne + Supabase）
   万一不生效，退路是改用 `HashRouter`（只动 `src/main.tsx` 一处，见 DEPLOY.md）。
 - `supabase/README.md` 里写的「免费版 7 天不活动会被暂停」是真的 ——
   表现是打开站点直接报错，去 Dashboard 点一下唤醒即可。
+- **没有自助找回密码**：合成邮箱收不到信。谁忘了密码，去 Supabase Dashboard →
+  Authentication → Users 里直接改密码（另外注意：在 Dashboard 删掉一个用户后，
+  TA 的邀请码仍是「已用」状态，不能拿去重新注册）。

@@ -153,7 +153,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // ------------------------------------------------------------------ 拼 prompt
   const lines = entries
     .map(entry => {
-      const text = (entry.text ?? '').trim()
+      const text = String(entry.text ?? '').trim()
       if (!text) return null
       const when = entry.time ? clock(entry.time) : ''
       const mood = entry.mood ? MOOD_LABEL[entry.mood] : ''
@@ -198,11 +198,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
         temperature,
         stream: false,
       }),
+      // 45 秒还没回就主动掐断：上游挂住时别一直占着函数实例
+      signal: AbortSignal.timeout(45_000),
     })
   } catch (err) {
     console.error('请求模型服务失败', err)
     return json(
-      { error: `连不上你配置的模型服务（${endpoint}）。检查一下 Base URL 是否写对。` },
+      { error: `连不上你配置的模型服务（${endpoint}），或它长时间没有响应。检查一下 Base URL 是否写对。` },
       502,
     )
   }
@@ -222,7 +224,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: `${hint}。原始信息（${upstream.status}）：${detail}` }, 502)
   }
 
-  const data = await upstream.json()
+  let data: { choices?: { message?: { content?: string } }[] }
+  try {
+    data = await upstream.json()
+  } catch {
+    return json(
+      { error: '模型服务返回的不是 JSON，检查一下 Base URL 是否指向了正确的接口' },
+      502,
+    )
+  }
   const text = (data?.choices?.[0]?.message?.content ?? '').trim()
 
   if (!text) {

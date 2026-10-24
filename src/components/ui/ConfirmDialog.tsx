@@ -10,6 +10,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = '删除',
   busy = false,
+  error,
   onConfirm,
   onCancel,
 }: {
@@ -19,6 +20,8 @@ export function ConfirmDialog({
   confirmLabel?: string
   /** 删除请求进行中：确认按钮禁用，避免重复提交 */
   busy?: boolean
+  /** 提交失败的原因（显示在描述下面，确认框保持打开） */
+  error?: string | null
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -52,12 +55,15 @@ export function ConfirmDialog({
         {description && (
           <p className="mt-2 text-sm leading-relaxed text-mist-500">{description}</p>
         )}
+        {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
 
-        {/* 两个等宽按钮：贴底的面板上小按钮不好按，桌面端看起来也更稳 */}
+        {/* 焦点放在「取消」上：键盘用户连按 Enter 不会直接触发删除，
+            危险操作必须显式 Tab 切过去再确认 */}
         <div className="mt-6 flex gap-2">
           <button
             type="button"
             onClick={onCancel}
+            autoFocus
             className="flex-1 rounded-full border border-line py-2.5 text-sm text-mist-300 transition-colors hover:border-line-strong hover:text-mist-100"
           >
             取消
@@ -65,7 +71,6 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            autoFocus
             disabled={busy}
             className="flex-1 rounded-full bg-red-500/90 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-60"
           >

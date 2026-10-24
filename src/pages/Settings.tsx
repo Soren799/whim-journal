@@ -35,9 +35,9 @@ import { useAsync } from '@/lib/useAsync'
  * 表单值同样是 `改动 ?? 数据库里的 ?? 默认值` 三层派生，
  * 不额外存一份完整 state（见 NoteEditor 里对同一写法的说明）。
  *
- * ⚠️ api_key 目前是**明文**存在数据库里的（见 0001_init.sql 的注释）。
- * 现在它只是界面占位、从不发任何请求，所以没有实际泄露面；
- * 真要启用 AI 之前，必须先改成只存服务端的方案。
+ * api_key 是**明文**存在数据库里的（见 0001_init.sql 的注释）：靠 RLS 保证
+ * 只有本人读得到，真正的模型调用发生在 Edge Function ai-review 里，
+ * Key 不会进浏览器以外的第三方。代价是明文落库 —— 想更稳可以后续迁到 Vault。
  */
 export default function Settings() {
   const { data, error, loading, reload } = useAsync(() => fetchSettings(), [])

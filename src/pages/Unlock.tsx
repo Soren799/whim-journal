@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, KeyRound, Loader2, RotateCw } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Background from '@/components/Background'
 import BrandMark from '@/components/BrandMark'
 import { Button } from '@/components/ui/Button'
@@ -37,6 +37,15 @@ export default function Unlock() {
   const [error, setError] = useState<UserFacingError | null>(null)
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
+  const location = useLocation()
+
+  /**
+   * 守卫（AuthGuard）跳过来时把原本要去的页面放在 state.from 上 ——
+   * 登录成功后送回那里。只认 /app 开头的路径，其余一律回列表页。
+   */
+  const state = location.state as { from?: unknown } | null
+  const fromPath =
+    typeof state?.from === 'string' && state.from.startsWith('/app') ? state.from : '/app'
 
   const switchMode = (next: Mode) => {
     setMode(next)
@@ -62,7 +71,7 @@ export default function Unlock() {
       setError(null)
       try {
         await signIn(name, password)
-        navigate('/app')
+        navigate(fromPath)
       } catch (err) {
         setError(asUserFacingError(err, '登录失败，请稍后再试'))
       } finally {
@@ -126,7 +135,7 @@ export default function Unlock() {
         )
         return
       }
-      navigate('/app')
+      navigate(fromPath)
     } catch (err) {
       setError(asUserFacingError(err, '注册失败，请稍后再试'))
     } finally {

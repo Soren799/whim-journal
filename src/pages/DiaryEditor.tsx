@@ -10,7 +10,7 @@ import { Input, TextArea } from '@/components/ui/Input'
 import { MoodPicker, MoodTag } from '@/components/ui/MoodPicker'
 import { askAboutDay, reviewDiaryDay } from '@/lib/ai'
 import { formatClock, formatDiaryDate, todayKey } from '@/lib/format'
-import { fetchDiary, saveDiary } from '@/lib/store'
+import { fetchDiary, saveDiary, ConflictError } from '@/lib/store'
 import { useAsync } from '@/lib/useAsync'
 
 /**
@@ -39,6 +39,8 @@ export default function DiaryEditor() {
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  /** true = 撞上了别的设备的更新（这种错误不能重试，提示去刷新） */
+  const [saveConflict, setSaveConflict] = useState(false)
 
   /** 正在行内编辑的那一条 —— 文字与心情都能改 */
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -82,6 +84,7 @@ export default function DiaryEditor() {
   const persist = async (next: DiaryEntry[]): Promise<boolean> => {
     setSaving(true)
     setSaveError(null)
+    setSaveConflict(false)
     try {
       await saveDiary(day, next)
       setDraft(next)
@@ -89,7 +92,13 @@ export default function DiaryEditor() {
       window.setTimeout(() => setSavedAt(null), 2400)
       return true
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : '保存失败，请稍后再试')
+      if (err instanceof ConflictError) {
+        // 别的设备抢先写过：这一版**不能**重试 —— 重试会拿本地旧数组覆盖别人的记录
+        setSaveConflict(true)
+        setSaveError(err.message)
+      } else {
+        setSaveError(err instanceof Error ? err.message : '保存失败，请稍后再试')
+      }
       return false
     } finally {
       setSaving(false)
@@ -186,6 +195,9 @@ export default function DiaryEditor() {
   if (loading) return <Loading label="正在打开这一天…" />
   if (error) return <LoadError message={error} onRetry={reload} />
 
+  // entries 是 jsonb，正常流程写不出脏数据，但直接调 API 可能写进去 —— 兜底转字符串
+  const deletingText = String(pendingDelete?.text ?? '')
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-end gap-3">
@@ -210,7 +222,8 @@ export default function DiaryEditor() {
 
       {saveError && (
         <p className="rounded-xl border border-red-400/25 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
-          {saveError}（内容还留在页面上，可以再点一次）
+          {saveError}
+          {!saveConflict && '（内容还留在页面上，可以再点一次）'}
         </p>
       )}
 
@@ -433,7 +446,7 @@ export default function DiaryEditor() {
         title="删除这条记录？"
         description={
           pendingDelete
-            ? `「${pendingDelete.text.slice(0, 24)}${pendingDelete.text.length > 24 ? '…' : ''}」会被移除。`
+            ? `「${deletingText.slice(0, 24)}${deletingText.length > 24 ? '…' : ''}」会被移除。`
             : undefined
         }
         busy={saving}

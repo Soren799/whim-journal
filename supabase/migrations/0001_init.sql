@@ -211,12 +211,15 @@ create table if not exists public.user_settings (
   user_id        uuid primary key default auth.uid() references auth.users (id) on delete cascade,
   provider_id    text not null default 'openai',
   base_url       text not null default '',
-  -- 注意：这里是明文。现在这个字段只是界面占位、从不发请求；
-  -- 真要启用 AI 之前，必须改成只存服务端的方案（例如 Edge Function + Vault），
-  -- 否则任何拿到 anon key 的人都能读到它。
+  -- 注意：这里是明文。它靠 RLS 保护：只有本人（auth.uid() = user_id）读得到。
+  -- 真正用它发请求的是 Edge Function ai-review —— 它以调用者的身份读这一行，
+  -- 把 Key 发往用户自己在 base_url 里填的服务商。Key 因此不进浏览器、
+  -- 也不会发到用户指定的服务商以外的地方；代价是明文落库，
+  -- 想更稳可以后续迁到 Vault。
   api_key        text not null default '',
   model          text not null default '',
-  temperature    numeric not null default 0.7,
+  -- 默认值和前端 mocks/workspace.ts 里的 defaultSettings 保持一致
+  temperature    numeric not null default 0.4,
   direct_request boolean not null default false,
   updated_at     timestamptz not null default now()
 );
