@@ -2,7 +2,7 @@
 
 一个需要邀请码的私人写作空间。把一天里不同时间的心情写进日记，把随时想翻看的内容放进笔记。
 
-**[搭建自己的空间](supabase/README.md)**　·　[部署网站](DEPLOY.md)　·　[开发参考](docs/development.md)　·　[Android 本地版](https://github.com/Soren799/diary-app)
+**[搭建自己的空间](supabase/README.md)**　·　[部署网站](DEPLOY.md)　·　[开发参考](docs/development.md)　·　[Android 本地版](https://github.com/Soren799/whim-diary)
 
 ![Whim Journal 欢迎页，深紫色动态背景上的品牌标题与进入空间按钮](docs/images/landing.jpg)
 
@@ -43,3 +43,9 @@ npm run dev
 | [开发参考](docs/development.md) | 路由、组件来源、数据读写和权限说明 |
 
 [更新记录](https://github.com/Soren799/whim-journal/commits/main/)　·　[部署记录](https://github.com/Soren799/whim-journal/actions/workflows/deploy-edgeone.yml)
+
+## 参与开发与许可
+
+[开发与发布](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [第三方组件与素材](THIRD_PARTY.md)
+
+本项目的原创代码采用 [MIT 许可证](LICENSE)。第三方组件与素材保留各自的许可条款。

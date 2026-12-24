@@ -1,7 +1,7 @@
 /**
  * 微竖条海面（Micro Slats）—— React Bits，原作者 David Haz。
  * 出处：https://www.reactbits.dev/backgrounds/micro-slats
- * 源码：https://github.com/DavidHDev/react-bits （MIT License）
+ * 源码：https://github.com/DavidHDev/react-bits （上游许可见 docs/licenses/react-bits.txt）
  *
  * 内联进本仓库时只做了两处适配，渲染部分（ogl + GLSL）一行未改：
  *   1. 去掉开头的 'use client' —— 那是 Next.js 的指令，Vite 下无意义；

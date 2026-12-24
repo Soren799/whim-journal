@@ -34,48 +34,32 @@
 
 ---
 
-## 第 1 步：代码进 Git 仓库
+## 第 1 步 · 在本地检查
 
-EdgeOne 的几种部署方式都从 Git 仓库出发（即使是 CLI 上传，仓库也是代码的源头）。
+在项目根目录执行 `npm ci` 和 `npm run check`。本地开发参数放在 `.env.local`。检查暂存文件，确认没有提交本地配置。
 
-```powershell
-git add .
-git commit -m "..."
-git remote add origin <你的仓库地址>
-git push -u origin main
-```
+## 第 2 步 · 部署到 EdgeOne
 
-`.env.local` 已在 `.gitignore` 里，不会被推上去 —— 线上用的是构建时注入的值。
+### 方式一 · GitHub Actions
 
----
+在 GitHub 仓库的 Settings → Secrets and variables → Actions 配置以下三项。
 
-## 第 2 步：部署到 EdgeOne
+| 类型 | 名称 | 用途 |
+| --- | --- | --- |
+| Variable | `VITE_SUPABASE_URL` | Supabase 项目地址 |
+| Variable | `VITE_SUPABASE_ANON_KEY` | 前端使用的公开匿名键 |
+| Secret | `EDGEONE_API_TOKEN` | EdgeOne 的部署令牌，仅部署步骤读取 |
 
-### 方式一：GitHub Actions（推荐，仓库里已经配好）
+只有两项前端变量会进入浏览器构建产物。服务端密钥不能写进这两项。更换项目时同步检查 RLS 与注册配置。
 
-`.github/workflows/deploy-edgeone.yml` 已经写好：push 到 `main` 就自动构建 + 部署。
-
-它需要**一个** Secret：
-
-1. EdgeOne Pages 控制台（**项目列表那一层，不要进项目**）→ **`API Token`** → 创建
-   - 有效期建议选 **`1 year`**（自动部署要长期用；放在 GitHub Secret 里是安全的）
-2. GitHub 仓库 → `Settings → Secrets and variables → Actions` → `New repository secret`
-   - Name：`EDGEONE_API_TOKEN`
-   - Secret：粘贴上面那串
-
-> ⚠️ **粘贴时要干净**：从网页复制 token 很容易带上**尾随空格或换行**，
-> 或者只复制到一半。这种错误的表现是部署日志里报
-> `Invalid EDGEONE_PAGES_API_TOKEN` —— 名字和位置都对，**只是值不对**。
-> 稳妥做法：先粘到记事本里看一眼（应该是一整行、首尾无空白），再复制过去。
-
-之后每次 `git push` 就自动部署；也可以在 Actions 页面手动点一次触发。
+向 `main` 推送应用或构建配置改动时，[部署工作流](.github/workflows/deploy-edgeone.yml)会检查代码、构建并发布。更新文档或工作流本身不会触发部署。如只更换了变量或令牌，可从 Actions 选择 `main` 手动运行部署。单独验证请运行 Verify。
 
 ### 方式二：本机一条命令（应急 / 首次上线）
 
 ```powershell
-npm.cmd run build
+npm.cmd run check
 Copy-Item edgeone.json dist\edgeone.json -Force     # ← 别漏，SPA fallback 靠它
-npx edgeone@latest makers deploy ./dist -n whim-journal -t <API Token> --json
+npx.cmd edgeone@1.7.13 makers deploy ./dist -n whim-journal -t "$env:EDGEONE_API_TOKEN" --json
 ```
 
 项目不存在会自动创建（**但注意下面的「坑 1」**）。
